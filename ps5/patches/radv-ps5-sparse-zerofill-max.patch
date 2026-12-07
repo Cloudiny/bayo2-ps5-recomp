@@ -1,0 +1,27 @@
+--- /tmp/b3.c	2026-11-18 11:20:32.599279670 +0000
++++ src/amd/vulkan/winsys/ps5/radv_ps5_platform.c	2026-11-18 11:20:32.613279601 +0000
+@@ -536,15 +536,22 @@
+  * 256 MiB map failed with ENOMEM while 5.6 GB were free and a 64 KiB one passed). An access to an unbound page then
+  * faults instead of reading the zero block. */
+ static int radv_ps5_zerofill = -1;
++static uint64_t radv_ps5_zerofill_max;
+ 
+ bool
+ radv_ps5_vrange_unbind(void *at, uint64_t bytes)
+ {
+    if (radv_ps5_zerofill < 0) {
++      /* RADV_PS5_SPARSE_ZEROFILL=1 fills every unbound range; otherwise ranges up to RADV_PS5_SPARSE_ZEROFILL_MAX_MB
++       * (1024) are filled and larger ones (Mario Kart World's terrain arrays, 5.8 GB each) only reserved: the small
++       * sparse images keep reading zero where unbound, as before, and the cap on mapped memory is not spent on the
++       * giant ones, whose copies the runtime keeps to bound blocks (vk_sparse_clip_copies). */
+       const char *e = getenv("RADV_PS5_SPARSE_ZEROFILL");
+-      radv_ps5_zerofill = e && e[0] == '1';
++      const char *m = getenv("RADV_PS5_SPARSE_ZEROFILL_MAX_MB");
++      radv_ps5_zerofill = e && e[0] == '1' ? 1 : 2;
++      radv_ps5_zerofill_max = (uint64_t)(m && atoll(m) > 0 ? atoll(m) : 1024) << 20;
+    }
+-   if (!radv_ps5_zerofill) {
++   if (radv_ps5_zerofill == 2 && bytes > radv_ps5_zerofill_max) {
+       if ((uintptr_t)at % RADV_PS5_PAGE_BYTES || bytes % RADV_PS5_PAGE_BYTES)
+          return false;
+       void *address = at;

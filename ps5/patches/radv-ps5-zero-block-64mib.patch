@@ -1,0 +1,46 @@
+--- a/src/amd/vulkan/winsys/ps5/radv_ps5_platform.c	2026-11-18 08:38:40.953777995 +0000
++++ b/src/amd/vulkan/winsys/ps5/radv_ps5_platform.c	2026-11-18 08:38:40.966778068 +0000
+@@ -489,6 +489,10 @@
+  * is the shared zero block, so an access to it neither faults nor reaches any
+  * buffer. What such a read returns is whatever was written there before,
+  * which Vulkan allows without residencyNonResidentStrict. */
++/* (Port World) The zero block is 64 MiB, not 2 MiB: an unbound range is mapped to it a block at a time, and each
++ * mapping is an entry the console counts. Mario Kart World keeps ~25 GiB of sparse images, ~13,000 2 MiB zero mappings,
++ * and the process could not map more past ~17,000 entries (PS5 console runs 16-32, 2026-11-18). */
++#define RADV_PS5_ZERO_BYTES (UINT64_C(64) << 20)
+ static simple_mtx_t radv_ps5_zero_lock = SIMPLE_MTX_INITIALIZER;
+ static int64_t radv_ps5_zero_physical = -1;
+ 
+@@ -498,17 +502,17 @@
+    simple_mtx_lock(&radv_ps5_zero_lock);
+    if (radv_ps5_zero_physical < 0) {
+       int64_t physical = -1;
+-      if (sceKernelAllocateDirectMemory(0, sceKernelGetDirectMemorySize(), RADV_PS5_LARGE_BYTES,
++      if (sceKernelAllocateDirectMemory(0, sceKernelGetDirectMemorySize(), RADV_PS5_ZERO_BYTES,
+                                         RADV_PS5_LARGE_BYTES, RADV_PS5_DIRECT_TYPE, &physical) == 0) {
+          void *cpu = NULL;
+-         if (sceKernelMapDirectMemory(&cpu, RADV_PS5_LARGE_BYTES, RADV_PS5_PROTECTION, 0, physical,
++         if (sceKernelMapDirectMemory(&cpu, RADV_PS5_ZERO_BYTES, RADV_PS5_PROTECTION, 0, physical,
+                                       RADV_PS5_LARGE_BYTES) == 0) {
+-            memset(cpu, 0, RADV_PS5_LARGE_BYTES);
+-            radv_ps5_cpu_flush(cpu, RADV_PS5_LARGE_BYTES);
+-            sceKernelMunmap(cpu, RADV_PS5_LARGE_BYTES);
++            memset(cpu, 0, RADV_PS5_ZERO_BYTES);
++            radv_ps5_cpu_flush(cpu, RADV_PS5_ZERO_BYTES);
++            sceKernelMunmap(cpu, RADV_PS5_ZERO_BYTES);
+             radv_ps5_zero_physical = physical;
+          } else {
+-            sceKernelReleaseDirectMemory(physical, RADV_PS5_LARGE_BYTES);
++            sceKernelReleaseDirectMemory(physical, RADV_PS5_ZERO_BYTES);
+          }
+       }
+    }
+@@ -533,7 +537,7 @@
+    if (zero < 0 || (uintptr_t)at % RADV_PS5_PAGE_BYTES || bytes % RADV_PS5_PAGE_BYTES)
+       return false;
+    for (uint64_t done = 0; done < bytes;) {
+-      const uint64_t piece = MIN2(bytes - done, RADV_PS5_LARGE_BYTES);
++      const uint64_t piece = MIN2(bytes - done, RADV_PS5_ZERO_BYTES);
+       if (!radv_ps5_map_fixed((uint8_t *)at + done, piece, zero))
+          return false;
+       done += piece;

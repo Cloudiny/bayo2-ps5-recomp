@@ -1,0 +1,104 @@
+{
+  "runtimeTarget": {
+    "name": ".NETCoreApp,Version=v10.0",
+    "signature": ""
+  },
+  "compilationOptions": {},
+  "targets": {
+    ".NETCoreApp,Version=v10.0": {
+      "UFS2Tool/4.1.0": {
+        "dependencies": {
+          "DokanNet": "2.3.0.3"
+        },
+        "runtime": {
+          "UFS2Tool.dll": {}
+        }
+      },
+      "DokanNet/2.3.0.3": {
+        "dependencies": {
+          "LTRData.Extensions.Native": "1.0.19",
+          "Microsoft.Bcl.AsyncInterfaces": "9.0.10"
+        },
+        "runtime": {
+          "lib/net9.0/DokanNet.dll": {
+            "assemblyVersion": "2.3.0.3",
+            "fileVersion": "2.3.0.3"
+          }
+        },
+        "resources": {
+          "lib/net9.0/de/DokanNet.resources.dll": {
+            "locale": "de"
+          },
+          "lib/net9.0/fr/DokanNet.resources.dll": {
+            "locale": "fr"
+          },
+          "lib/net9.0/sv/DokanNet.resources.dll": {
+            "locale": "sv"
+          }
+        }
+      },
+      "LTRData.Extensions/1.0.19": {
+        "runtime": {
+          "lib/net9.0/LTRData.Extensions.dll": {
+            "assemblyVersion": "1.0.0.0",
+            "fileVersion": "1.0.19.0"
+          }
+        }
+      },
+      "LTRData.Extensions.Native/1.0.19": {
+        "dependencies": {
+          "LTRData.Extensions": "1.0.19"
+        },
+        "runtime": {
+          "lib/net9.0/LTRData.Extensions.Native.dll": {
+            "assemblyVersion": "1.0.0.0",
+            "fileVersion": "1.0.19.0"
+          }
+        }
+      },
+      "Microsoft.Bcl.AsyncInterfaces/9.0.10": {
+        "runtime": {
+          "lib/netstandard2.1/Microsoft.Bcl.AsyncInterfaces.dll": {
+            "assemblyVersion": "9.0.0.10",
+            "fileVersion": "9.0.1025.47515"
+          }
+        }
+      }
+    }
+  },
+  "libraries": {
+    "UFS2Tool/4.1.0": {
+      "type": "project",
+      "serviceable": false,
+      "sha512": ""
+    },
+    "DokanNet/2.3.0.3": {
+      "type": "package",
+      "serviceable": true,
+      "sha512": "sha512-T4kKuAw4ejoLX36F+pY3pxLWDcInaXD7uVHIG8mt3V11h7ouOYNAoCBQwRsbc1wTPaRYPCxRkacVSu2Qpe5GYg==",
+      "path": "dokannet/2.3.0.3",
+      "hashPath": "dokannet.2.3.0.3.nupkg.sha512"
+    },
+    "LTRData.Extensions/1.0.19": {
+      "type": "package",
+      "serviceable": true,
+      "sha512": "sha512-jGeOgrffU9Y5lIX+emb4r1bBparrC83I16f4n7DAHA95iwInvRyoCiU3RLWwAkw//CPMVFC+bMhFUdWocI6W7w==",
+      "path": "ltrdata.extensions/1.0.19",
+      "hashPath": "ltrdata.extensions.1.0.19.nupkg.sha512"
+    },
+    "LTRData.Extensions.Native/1.0.19": {
+      "type": "package",
+      "serviceable": true,
+      "sha512": "sha512-37dYFt+hSMQTIsqa7Ky13AUOLhgSGrqiZaXR+liPG7jzMd3GpZeBS2bgwkCIPhIeWRByOL9N1SO0PcPHqYK8fg==",
+      "path": "ltrdata.extensions.native/1.0.19",
+      "hashPath": "ltrdata.extensions.native.1.0.19.nupkg.sha512"
+    },
+    "Microsoft.Bcl.AsyncInterfaces/9.0.10": {
+      "type": "package",
+      "serviceable": true,
+      "sha512": "sha512-iUfw06CsVKAliec4ML6Q91ozbQ8SKbiraIiQegECAPeMY8cGGagIbyZ9+PBtTJ0hx1//qpRqdXDkt51SDQ6k+Q==",
+      "path": "microsoft.bcl.asyncinterfaces/9.0.10",
+      "hashPath": "microsoft.bcl.asyncinterfaces.9.0.10.nupkg.sha512"
+    }
+  }
+}

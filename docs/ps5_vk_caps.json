@@ -1,0 +1,33 @@
+{
+  "captured_on": "2026-11-27",
+  "title_id": "PPSA99205",
+  "ps5_profile": "fat_slim_attr3_0x140040",
+  "firmware": "13.40",
+  "gpu": "PlayStation 5 GPU (RADV NAVI21)",
+  "vulkan_api": "1.4.354",
+  "device_extensions_count": 221,
+  "vk_caps": {
+    "float64": 1,
+    "sbuf_align": 0,
+    "subgroup": [
+      64,
+      32,
+      32,
+      64
+    ],
+    "gather_bits": 8
+  },
+  "ext_mem_host": {
+    "status": "UMA_ZERO_COPY_OK",
+    "min_imported_host_pointer_alignment": 16384,
+    "memory_type_index": 5,
+    "memory_type_bits": "0x20",
+    "shadow_on": 0
+  },
+  "memory_mib": {
+    "direct_total": 12016,
+    "direct_free": 12010,
+    "direct_largest": 12010,
+    "flexible_free": 696
+  }
+}

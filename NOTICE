@@ -1,0 +1,32 @@
+Bayonetta 2 PS5 Recomp (bayo2-ps5-recomp)
+Copyright (C) 2026 Cloudiny (https://github.com/Cloudiny/bayo2-ps5-recomp)
+
+========================================================================
+ADDITIONAL TERMS UNDER GPL-3.0-OR-LATER SECTION 7(b)
+Author Attribution & Appropriate Legal Notices
+========================================================================
+
+In accordance with Section 7(b) and Section 5(d) of the GNU General Public
+License, Version 3 (see LICENSE), the following reasonable author
+attributions in the original PlayStation 5 port, runtime overlay, and
+Desktop Builder code authored by Cloudiny are designated as Appropriate
+Legal Notices and MUST be preserved in all redistributed, packaged, and
+modified versions:
+
+  1. The brief, non-intrusive PlayStation 5 startup boot toast displaying
+     authorship attribution for this PS5 port ("PS5 PORT // GITHUB.COM/CLOUDINY").
+  2. The discreet author attribution in the in-game Control Deck footer
+     ("GITHUB.COM/CLOUDINY") and in the Desktop Builder sidebar/credits
+     ("GitHub · Cloudiny/bayo2-ps5-recomp").
+  3. Copyright and attribution notices in CREDITS.md, LICENSE, and source
+     file headers.
+
+Scope & Upstream Compatibility:
+  - This Section 7(b) attribution preservation term applies exclusively to
+    the original PlayStation 5 platform layer, overlay UI, startup toast,
+    Desktop Builder, and packaging scripts authored for bayo2-ps5-recomp.
+  - It does NOT impose any further restriction on modifying, studying, or
+    redistributing the software under GPL-3.0-or-later, nor does it alter
+    or place any additional restrictions upon the GPL-3.0 license of
+    vendored upstream components from K0NL/B2recomp (see third_party/upstream/LICENSE
+    and third_party/upstream/NOTICE.md) or other referenced upstream projects.

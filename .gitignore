@@ -1,0 +1,56 @@
+# Build outputs & packaged PS5 titles
+build/
+out/
+dist/
+AppDir/
+*.o
+*.a
+*.elf
+*.elf.new
+*.bin
+eboot.bin
+*.prx
+*.ffpkg
+*.spv
+*.AppImage
+*.map
+*.rsp
+.ninja_deps
+.ninja_log
+
+# Local SDK & virtualenvs (never committed)
+third_party/ps5-sdk
+.venv/
+.local/
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# Game files, keys, dumps, caches, saves (STRICTLY NEVER COMMITTED)
+*.xci
+*.nsp
+*.nup
+*.nx
+*.keys
+prod.keys
+title.keys
+exefs/
+romfs/
+dlc/
+updates/
+shader-cache/
+*.pack
+*.sav
+*.log
+
+# Internal engineering playbooks & plans (strictly gitignored in public port repos)
+docs/GOLDEN_RULE*.md
+docs/*PLAN*.md
+docs/superpowers/
+
+# Superpowers local scratch handoffs & editor backups
+.superpowers/
+*~
+*.md~
+*.tmp
+

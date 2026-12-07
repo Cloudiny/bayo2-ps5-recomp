@@ -1,0 +1,29 @@
+--- /tmp/before2.c	2026-11-18 11:15:50.079775689 +0000
++++ src/amd/vulkan/winsys/ps5/radv_ps5_platform.c	2026-11-18 11:15:50.087775644 +0000
+@@ -530,9 +530,26 @@
+           address == at;
+ }
+ 
++/* (Port World) An unbound range is left reserved, with nothing mapped, unless RADV_PS5_SPARSE_ZEROFILL=1: the console
++ * caps the direct memory a process may map near 32 GiB, and the zero fill of Mario Kart World's sparse images took
++ * 25.6 GB of it, so the game could map no more past ~3 GB of its own (PS5 console runs 16-34, 2026-11-18: a fresh
++ * 256 MiB map failed with ENOMEM while 5.6 GB were free and a 64 KiB one passed). An access to an unbound page then
++ * faults instead of reading the zero block. */
++static int radv_ps5_zerofill = -1;
++
+ bool
+ radv_ps5_vrange_unbind(void *at, uint64_t bytes)
+ {
++   if (radv_ps5_zerofill < 0) {
++      const char *e = getenv("RADV_PS5_SPARSE_ZEROFILL");
++      radv_ps5_zerofill = e && e[0] == '1';
++   }
++   if (!radv_ps5_zerofill) {
++      if ((uintptr_t)at % RADV_PS5_PAGE_BYTES || bytes % RADV_PS5_PAGE_BYTES)
++         return false;
++      void *address = at;
++      return sceKernelReserveVirtualRange(&address, bytes, PS5_KERNEL_MAP_FIXED, 0) == 0 && address == at;
++   }
+    const int64_t zero = radv_ps5_zero_block();
+    if (zero < 0 || (uintptr_t)at % RADV_PS5_PAGE_BYTES || bytes % RADV_PS5_PAGE_BYTES)
+       return false;

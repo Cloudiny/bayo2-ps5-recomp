@@ -1,0 +1,7 @@
+# Windows x64 release inputs. Each line contains a SHA-256 digest and its publisher URL.
+90905e64a840557d8c1bc4f5b74db3d7ee85e3ffb217611cac1c7813acea4159 https://www.python.org/ftp/python/3.14.10/python-3.14.10-embed-amd64.zip
+cf09d55b1e85a89576b036aeb71550bfd68320f3f21761ca329eadadad918638 https://files.pythonhosted.org/packages/c1/2b/238f02a4927fa2e27aa995371d240a468b52e42eae44a678434aff736b38/distlib-0.4.4-py2.py3-none-any.whl
+91c3a6a520f3e35e022bb7e05a6bf7d47d5b25eb0f0d6ca9c734c18d12d470ff https://files.pythonhosted.org/packages/22/a2/9b45fd134614f76ea9ba37dded8e57360a6a8d73407bff6a93bc214aed01/pyqt6-6.12.1-cp310-abi3-win_amd64.whl
+1ab5f90b863cbc074f8f097a9ddf8bfff7efa6a3048e4bb59bb94fc904a5ac91 https://files.pythonhosted.org/packages/28/c6/26fd9524059e71a2ae89c5c8bd7e8f2358e49641b0273471e3f9ad13f902/pyqt6_qt6-6.12.1-py3-none-win_amd64.whl
+f2f18b1410676b6a7651862ce99d17ba56b7c113fdbae2c231b395d69f0224d3 https://files.pythonhosted.org/packages/29/5c/bd1a36a72c0d217ef67edc571c07ea83d9de6ad765d711530ebfca3ceec8/pyqt6_sip-13.13.1-cp314-cp314-win_amd64.whl
+f7cbb7a64e7ec664775195e4f81923bc8a93d9451b963f844e59118f63147a7a https://files.pythonhosted.org/packages/50/e2/7ad17747517e4c813dca78257d6bb593466f8231baf1384bc98d92745edb/pillow-13.0.0-cp314-cp314-win_amd64.whl

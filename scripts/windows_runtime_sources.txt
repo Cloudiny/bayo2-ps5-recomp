@@ -1,0 +1,27 @@
+PS5 Desktop Builder for Windows
+
+The project source and its license notices are in the project folder.
+The portable launcher uses distlib's Windows GUI stub with the Builder icon. Its license is
+in distlib-LICENSE.txt. CPython's notices are in runtime/LICENSE.txt.
+The Qt, PyQt, SIP and Pillow wheel notices are in their .dist-info
+directories under runtime/packages.
+
+Matching runtime sources
+
+CPython 3.14.10
+https://www.python.org/ftp/python/3.14.10/Python-3.14.10.tar.xz
+
+distlib 0.4.4
+https://pypi.org/project/distlib/0.4.4/#files
+
+Qt 6.12.1
+https://download.qt.io/official_releases/qt/6.12/6.12.1/single/qt-everywhere-src-6.12.1.tar.xz
+
+PyQt6 6.12.1
+https://pypi.org/project/PyQt6/6.12.1/#files
+
+PyQt6-sip 13.13.1
+https://pypi.org/project/PyQt6-sip/13.13.1/#files
+
+Pillow 13.0.0
+https://pypi.org/project/pillow/13.0.0/#files

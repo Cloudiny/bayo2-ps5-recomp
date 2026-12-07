@@ -1,0 +1,261 @@
+--- a/src/amd/vulkan/winsys/ps5/radv_ps5_platform.c
++++ b/src/amd/vulkan/winsys/ps5/radv_ps5_platform.c
+@@ -286,6 +286,191 @@
+    return available;
+ }
+ 
++/* (Port World, P27) Device memory backed by pieces. A VkDeviceMemory is one contiguous run of direct memory; late in
++ * a long session of Mario Kart World the direct memory is in ~1,000 holes of ~1 MiB (thousands of textures of 1-2 MiB
++ * made and freed), and allocations of a few MiB failed with ~1 GiB free: images not made, then the title closed or
++ * froze (PS5 runs p146-p161, 2026-11-20/21). With RADV_PS5_UNIT_BACKING=1 an allocation whose contiguous run fails is
++ * made of pieces instead: a virtual range reserved at the region's address, pieces of 2 MiB (halved down to 64 KiB when
++ * none is free) mapped into it at fixed addresses, with the protection and type of every other mapping here (as the
++ * window's replay buffers reserve and map). The GPU sees one range through its page tables. Nothing changes for an
++ * allocation that finds its run. The pieces are kept by address (physical = RADV_PS5_PIECES). */
++#define RADV_PS5_PIECES (-2)
++#define RADV_PS5_PIECE_MIN UINT64_C(0x10000)
++struct radv_ps5_piece {
++   int64_t physical;
++   uint64_t bytes;
++};
++struct radv_ps5_pieces {
++   struct radv_ps5_pieces *next;
++   uintptr_t cpu;
++   uint32_t count;
++   struct radv_ps5_piece piece[];
++};
++static struct radv_ps5_pieces *radv_ps5_pieces_table[1024];
++static simple_mtx_t radv_ps5_pieces_lock = SIMPLE_MTX_INITIALIZER;
++static uint64_t radv_ps5_pieces_made, radv_ps5_pieces_count, radv_ps5_pieces_bytes;
++/* (Port World) P27 visibility: RADV's stderr does not reach the title's log on the console, so the title reads these
++ * (radv_ps5_pieces_stats). [0] contiguous runs refused, [1] refused with unit backing off, [2] refused in the 32-bit
++ * window, [3] pieces: no virtual granules, [4] no virtual range, [5] no physical memory left, [6] a piece failed to
++ * map, [7] pieced allocations made, [8] pieces live, [9] MiB live, [10] unit backing: 0 unread, 1 off, 2 on */
++static uint64_t radv_ps5_pw_stat[11];
++void radv_ps5_pieces_stats(uint64_t out[11]);
++void
++radv_ps5_pieces_stats(uint64_t out[11])
++{
++   simple_mtx_lock(&radv_ps5_pieces_lock);
++   radv_ps5_pw_stat[7] = radv_ps5_pieces_made;
++   radv_ps5_pw_stat[8] = radv_ps5_pieces_count;
++   radv_ps5_pw_stat[9] = radv_ps5_pieces_bytes >> 20;
++   memcpy(out, radv_ps5_pw_stat, sizeof(radv_ps5_pw_stat));
++   simple_mtx_unlock(&radv_ps5_pieces_lock);
++}
++
++static bool radv_ps5_map_fixed(uint8_t *at, uint64_t bytes, int64_t physical);
++
++static bool
++radv_ps5_unit_backing(void)
++{
++   static int on = -1;
++   if (on < 0) {
++      const char *e = getenv("RADV_PS5_UNIT_BACKING");
++      on = e && *e == '1';
++      __atomic_store_n(&radv_ps5_pw_stat[10], on ? 2 : 1, __ATOMIC_RELAXED);
++   }
++   return on;
++}
++
++static unsigned
++radv_ps5_pieces_slot(uintptr_t cpu)
++{
++   return (unsigned)(((uint64_t)cpu >> 21) * UINT64_C(0x9E3779B97F4A7C15) >> 54);
++}
++
++static struct radv_ps5_pieces *
++radv_ps5_pieces_find(uintptr_t cpu, bool remove)
++{
++   simple_mtx_lock(&radv_ps5_pieces_lock);
++   struct radv_ps5_pieces **at = &radv_ps5_pieces_table[radv_ps5_pieces_slot(cpu)];
++   while (*at && (*at)->cpu != cpu)
++      at = &(*at)->next;
++   struct radv_ps5_pieces *found = *at;
++   if (found && remove)
++      *at = found->next;
++   simple_mtx_unlock(&radv_ps5_pieces_lock);
++   return found;
++}
++
++static bool
++radv_ps5_memory_alloc_pieces(uint64_t bytes, uint64_t alignment, struct radv_ps5_memory *out)
++{
++   bytes = align64(bytes, RADV_PS5_PIECE_MIN);
++   const uint32_t granules = (uint32_t)DIV_ROUND_UP(bytes, RADV_PS5_LARGE_BYTES);
++   const uint32_t granule = radv_ps5_granules_take(&radv_ps5_region, granules,
++                                                   (uint32_t)MAX2(alignment / RADV_PS5_LARGE_BYTES, 1));
++   if (granule == UINT32_MAX) {
++      __atomic_add_fetch(&radv_ps5_pw_stat[3], 1, __ATOMIC_RELAXED);
++      return false;
++   }
++   uint8_t *const base = (uint8_t *)(uintptr_t)(RADV_PS5_REGION_BASE + (uint64_t)granule * RADV_PS5_LARGE_BYTES);
++   void *at = base;
++   if (sceKernelReserveVirtualRange(&at, bytes, 0, RADV_PS5_LARGE_BYTES) != 0) {
++      __atomic_add_fetch(&radv_ps5_pw_stat[4], 1, __ATOMIC_RELAXED);
++      radv_ps5_granules_give(&radv_ps5_region, granule, granules);
++      return false;
++   }
++   if (at != base) {
++      sceKernelMunmap(at, bytes);
++      radv_ps5_granules_give(&radv_ps5_region, granule, granules);
++      return false;
++   }
++   const uint32_t cap = (uint32_t)(bytes / RADV_PS5_PIECE_MIN) + 2;
++   struct radv_ps5_pieces *ps = malloc(sizeof(*ps) + cap * sizeof(ps->piece[0]));
++   if (!ps) {
++      sceKernelMunmap(base, bytes);
++      radv_ps5_granules_give(&radv_ps5_region, granule, granules);
++      return false;
++   }
++   ps->cpu = (uintptr_t)base;
++   ps->count = 0;
++   uint64_t done = 0, piece = MIN2(bytes, RADV_PS5_LARGE_BYTES);
++   bool ok = true;
++   while (done < bytes) {
++      const uint64_t want = MIN2(piece, bytes - done);
++      int64_t physical = -1;
++      if (sceKernelAllocateDirectMemory(0, sceKernelGetDirectMemorySize(), want, PS5_KERNEL_DIRECT_ALIGNMENT,
++                                        RADV_PS5_DIRECT_TYPE, &physical) != 0) {
++         if (want <= RADV_PS5_PIECE_MIN || ps->count + 1 >= cap) {
++            __atomic_add_fetch(&radv_ps5_pw_stat[5], 1, __ATOMIC_RELAXED);
++            ok = false;
++            break;
++         }
++         piece = MAX2(align64(want / 2, RADV_PS5_PIECE_MIN), RADV_PS5_PIECE_MIN);
++         continue;
++      }
++      if (ps->count >= cap || !radv_ps5_map_fixed(base + done, want, physical)) {
++         __atomic_add_fetch(&radv_ps5_pw_stat[6], 1, __ATOMIC_RELAXED);
++         sceKernelReleaseDirectMemory(physical, want);
++         ok = false;
++         break;
++      }
++      ps->piece[ps->count++] = (struct radv_ps5_piece){.physical = physical, .bytes = want};
++      done += want;
++   }
++   if (!ok) {
++      sceKernelMunmap(base, bytes); /* the pieces mapped so far and the reservation */
++      for (uint32_t i = 0; i < ps->count; i++)
++         sceKernelReleaseDirectMemory(ps->piece[i].physical, ps->piece[i].bytes);
++      free(ps);
++      radv_ps5_granules_give(&radv_ps5_region, granule, granules);
++      return false;
++   }
++   simple_mtx_lock(&radv_ps5_pieces_lock);
++   const unsigned slot = radv_ps5_pieces_slot(ps->cpu);
++   ps->next = radv_ps5_pieces_table[slot];
++   radv_ps5_pieces_table[slot] = ps;
++   const uint64_t made = ++radv_ps5_pieces_made;
++   radv_ps5_pieces_count += ps->count;
++   radv_ps5_pieces_bytes += bytes;
++   simple_mtx_unlock(&radv_ps5_pieces_lock);
++   if (made <= 8 || !(made & (made - 1)))
++      fprintf(stderr, "radv/ps5: %" PRIu64 " allocations made of pieces (no contiguous run free; RADV_PS5_UNIT_BACKING): "
++              "this one %" PRIu64 " KiB in %u pieces; %" PRIu64 " pieces, %" PRIu64 " MiB in all so far\n",
++              made, bytes >> 10, ps->count, radv_ps5_pieces_count, radv_ps5_pieces_bytes >> 20);
++   *out = (struct radv_ps5_memory){
++      .cpu = base,
++      .bytes = bytes,
++      .physical = RADV_PS5_PIECES,
++      .granule = granule,
++      .granules = granules,
++   };
++   return true;
++}
++
++/* A sub-range of a pieced allocation mapped at `at`, with protection `prot` (CPU-only for memory_map_at). */
++static bool
++radv_ps5_pieces_map(const struct radv_ps5_memory *memory, uint8_t *at, uint64_t offset, uint64_t bytes, int prot)
++{
++   const struct radv_ps5_pieces *ps = radv_ps5_pieces_find((uintptr_t)memory->cpu, false);
++   if (!ps)
++      return false;
++   uint64_t start = 0, done = 0;
++   for (uint32_t i = 0; i < ps->count && done < bytes; i++) {
++      const uint64_t end = start + ps->piece[i].bytes;
++      if (end > offset + done) {
++         const uint64_t inner = offset + done - start;
++         const uint64_t len = MIN2(end - (offset + done), bytes - done);
++         void *address = at + done;
++         if (sceKernelMapDirectMemory(&address, len, prot, PS5_KERNEL_MAP_FIXED, ps->piece[i].physical + (int64_t)inner,
++                                      RADV_PS5_PAGE_BYTES) != 0 ||
++             address != (void *)(at + done))
++            return false;
++         done += len;
++      }
++      start = end;
++   }
++   return done == bytes;
++}
++
+ bool
+ radv_ps5_memory_alloc(uint64_t bytes, uint64_t alignment, bool window32, struct radv_ps5_memory *out)
+ {
+@@ -298,8 +482,18 @@
+ 
+    int64_t physical = -1;
+    if (sceKernelAllocateDirectMemory(0, sceKernelGetDirectMemorySize(), bytes, alignment,
+-                                     RADV_PS5_DIRECT_TYPE, &physical) != 0)
+-      return false;
++                                     RADV_PS5_DIRECT_TYPE, &physical) != 0) {
++      __atomic_add_fetch(&radv_ps5_pw_stat[0], 1, __ATOMIC_RELAXED);
++      if (window32) {
++         __atomic_add_fetch(&radv_ps5_pw_stat[2], 1, __ATOMIC_RELAXED);
++         return false;
++      }
++      if (!radv_ps5_unit_backing()) {
++         __atomic_add_fetch(&radv_ps5_pw_stat[1], 1, __ATOMIC_RELAXED);
++         return false;
++      }
++      return radv_ps5_memory_alloc_pieces(bytes, alignment, out);
++   }
+ 
+    /* A window buffer goes where the kernel puts a mapping it is given no
+     * address for, which is the window (PS5_Vulkan R86); anything else goes in
+@@ -572,9 +766,12 @@
+ bool
+ radv_ps5_vrange_bind(void *at, uint64_t bytes, const struct radv_ps5_memory *memory, uint64_t offset)
+ {
+-   if (memory->physical < 0 || offset > memory->bytes || bytes > memory->bytes - offset ||
+-       (uintptr_t)at % RADV_PS5_PAGE_BYTES || offset % RADV_PS5_PAGE_BYTES || bytes % RADV_PS5_PAGE_BYTES)
++   if ((memory->physical < 0 && memory->physical != RADV_PS5_PIECES) || offset > memory->bytes ||
++       bytes > memory->bytes - offset || (uintptr_t)at % RADV_PS5_PAGE_BYTES || offset % RADV_PS5_PAGE_BYTES ||
++       bytes % RADV_PS5_PAGE_BYTES)
+       return false;
++   if (memory->physical == RADV_PS5_PIECES)
++      return radv_ps5_pieces_map(memory, at, offset, bytes, RADV_PS5_PROTECTION);
+    return radv_ps5_map_fixed(at, bytes, memory->physical + (int64_t)offset);
+ }
+ 
+@@ -671,7 +868,18 @@
+       fprintf(stderr, "radv/ps5: sceKernelMunmap(%p, %" PRIu64 ") failed: 0x%08x\n", (void *)memory->cpu,
+               memory->bytes, (unsigned)unmapped);
+    radv_ps5_granules_give(&radv_ps5_region, memory->granule, memory->granules);
+-   if (memory->physical >= 0)
++   if (memory->physical == RADV_PS5_PIECES) {
++      struct radv_ps5_pieces *ps = radv_ps5_pieces_find((uintptr_t)memory->cpu, true);
++      if (ps) {
++         simple_mtx_lock(&radv_ps5_pieces_lock);
++         radv_ps5_pieces_count -= ps->count;
++         radv_ps5_pieces_bytes -= memory->bytes;
++         simple_mtx_unlock(&radv_ps5_pieces_lock);
++         for (uint32_t i = 0; i < ps->count; i++)
++            sceKernelReleaseDirectMemory(ps->piece[i].physical, ps->piece[i].bytes);
++         free(ps);
++      }
++   } else if (memory->physical >= 0)
+       sceKernelReleaseDirectMemory(memory->physical, memory->bytes);
+    *memory = (struct radv_ps5_memory){.physical = -1};
+ }
+@@ -768,6 +976,10 @@
+ bool
+ radv_ps5_memory_map_at(const struct radv_ps5_memory *memory, void *address)
+ {
++   if (memory->physical == RADV_PS5_PIECES) {
++      /* as below, a failure leaves what the caller had there to the caller */
++      return radv_ps5_pieces_map(memory, address, 0, memory->bytes, PS5_KERNEL_PROT_CPU_READ | PS5_KERNEL_PROT_CPU_WRITE);
++   }
+    if (memory->physical < 0)
+       return false;
+    void *at = address;
