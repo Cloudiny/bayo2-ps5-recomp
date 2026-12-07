@@ -9,7 +9,16 @@ from pathlib import Path
 
 import pytest
 
-from scripts.bayo2_preflight_audit import EXEFS_V12, audit_bayo2_dump, main
+from scripts.bayo2_preflight_audit import EXEFS_V12, EXPECTED_CPKS, audit_bayo2_dump, main
+
+RETAIL_CPKS = (
+    "data000.cpk",
+    "data001.cpk",
+    "data002.cpk",
+    "data003.cpk",
+    "data005.cpk",
+    "data006.cpk",
+)
 
 
 def _make_mock_exefs_spec(contents: dict[str, bytes] | None = None) -> tuple[dict[str, bytes], dict[str, dict[str, object]]]:
@@ -41,12 +50,13 @@ def _populate_valid_dump(root: Path, payloads: dict[str, bytes], *, include_all_
     (romfs / "movie").mkdir(exist_ok=True)
     (romfs / "sound").mkdir(exist_ok=True)
     if include_all_cpks:
-        for i in range(7):
-            (romfs / f"data00{i}.cpk").write_bytes(b"CPK ")
+        for cpk_name in RETAIL_CPKS:
+            (romfs / cpk_name).write_bytes(b"CPK ")
     return root
 
 
 def test_exefs_v12_manifest_has_expected_entries() -> None:
+    assert EXPECTED_CPKS == RETAIL_CPKS
     assert set(EXEFS_V12.keys()) == {"main", "sdk", "subsdk0", "rtld", "main.npdm"}
     assert EXEFS_V12["main"]["size"] == 13166635
     assert EXEFS_V12["main"]["sha256"] == "95b2d654ec9d9fe391f1a5ad991bcb5c0d1ed97105dce46e4360dce1d8a3356e"
@@ -117,12 +127,12 @@ def test_rejects_wrong_sha256_exefs_main_or_sdk_with_version_mismatch(tmp_path: 
 def test_rejects_missing_romfs_cpks_with_incomplete_romfs(tmp_path: Path) -> None:
     payloads, spec = _make_mock_exefs_spec()
     dump = _populate_valid_dump(tmp_path / "missing_cpk", payloads)
-    (dump / "romfs" / "data004.cpk").unlink()
+    (dump / "romfs" / "data005.cpk").unlink()
 
     result = audit_bayo2_dump(dump, expected_exefs=spec)
     assert result["ok"] is False
     assert result["code"] == "incomplete_romfs"
-    assert result["missing_cpks"] == ["data004.cpk"]
+    assert result["missing_cpks"] == ["data005.cpk"]
     assert result["exefs"]["ok"] is True
     assert result["romfs"]["movie_dir"] is True
     assert result["romfs"]["sound_dir"] is True
@@ -155,7 +165,7 @@ def test_accepts_complete_valid_v12_dump_and_check_romfs_false(tmp_path: Path) -
     json.dumps(result)
 
     # Also test check_romfs=False when CPKs are absent
-    (dump / "romfs" / "data004.cpk").unlink()
+    (dump / "romfs" / "data005.cpk").unlink()
     exefs_only = audit_bayo2_dump(dump, expected_exefs=spec, check_romfs=False)
     assert exefs_only["ok"] is True
     assert exefs_only["code"] == "ok"

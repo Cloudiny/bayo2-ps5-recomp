@@ -13,7 +13,14 @@ from pathlib import Path
 
 TARGET_VERSION = "v1.2 (v131072)"
 ENCRYPTED_EXTENSIONS = (".nsp", ".xci", ".nca", ".nsz", ".xcz")
-EXPECTED_CPKS = tuple(f"data00{i}.cpk" for i in range(7))
+EXPECTED_CPKS = (
+    "data000.cpk",
+    "data001.cpk",
+    "data002.cpk",
+    "data003.cpk",
+    "data005.cpk",
+    "data006.cpk",
+)
 
 EXEFS_V12: dict[str, dict[str, object]] = {
     "main": {
