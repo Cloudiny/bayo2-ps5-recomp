@@ -20,7 +20,6 @@ LEGACY_TOKENS: tuple[str, ...] = (
     "ban" "anza",
     "orbi" "tals",
     "ba" "yo3",
-    "bayo" "netta",
     "umb" "ran",
     "PPSA" "99198",
     "PPSA" "99199",
@@ -167,20 +166,22 @@ def test_repo_has_zero_hygiene_violations() -> None:
     assert violations == [], f"Hygiene violations found: {violations}"
 
 
-def test_bilingual_docs_and_config_exist() -> None:
+def test_public_docs_and_config_exist() -> None:
     for rel in (
         "port_config.json",
         "README.md",
         "CREDITS.md",
-        "docs/GOLDEN_RULE.md",
-        "docs/GOLDEN_RULE.es.md",
+        "NOTICE",
+        "LICENSE",
         "docs/ps5_vk_caps.json",
     ):
-        assert (PROJECT_ROOT / rel).is_file(), f"Missing required template file: {rel}"
+        assert (PROJECT_ROOT / rel).is_file(), f"Missing required public port file: {rel}"
 
-    es_doc = (PROJECT_ROOT / "docs" / "GOLDEN_RULE.es.md").read_text(encoding="utf-8")
-    assert "Regla de Oro" in es_doc
-    assert "Almacenamiento" in es_doc
-    assert "[English](GOLDEN_RULE.md)" in es_doc
-    en_doc = (PROJECT_ROOT / "docs" / "GOLDEN_RULE.md").read_text(encoding="utf-8")
-    assert "[Español](GOLDEN_RULE.es.md)" in en_doc
+    if (PROJECT_ROOT / ".git").exists():
+        tracked = subprocess.run(
+            ["git", "-C", str(PROJECT_ROOT), "ls-files", "docs/GOLDEN_RULE.md", "docs/GOLDEN_RULE.es.md"],
+            check=True,
+            capture_output=True,
+            text=True,
+        )
+        assert tracked.stdout.strip() == "", f"Internal Golden Rule doc must NOT be tracked in git: {tracked.stdout!r}"

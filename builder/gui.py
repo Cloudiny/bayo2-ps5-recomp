@@ -78,43 +78,44 @@ else:
 
 # Decrypted-only extensions allowed in the Builder GUI (no .xci/.nsp, no prod.keys)
 DECRYPTED_FILE_FILTER = "Decrypted Game (*.nup *.nx *.zip *.7z *.tar *.tar.gz *.tgz *.tar.xz)"
-FORBIDDEN_ENCRYPTED_EXTS = (".xci", ".nsp")
+FORBIDDEN_ENCRYPTED_EXTS = (".xci", ".nsp", ".nsz", ".xcz", ".nca", ".keys")
+FORBIDDEN_KEY_FILENAMES = ("prod.keys", "title.keys")
 ASSETS_DIR = PROJECT_ROOT / "builder" / "assets"
 
-# Default Obsidian / Emerald / Gold template palette (customize per game to match its in-game PS5 HUD)
+# Bayonetta 2 (PPSA99205) Sapphire Blue & Moonlit Silver palette
 THEME_QSS = """
 QMainWindow, QDialog, QWidget#MainSurface {
-    background-color: #0b1110;
-    color: #f3ede0;
+    background-color: #06101f;
+    color: #e8f1ff;
     font-family: "Noto Sans", "Inter", "Segoe UI", "DejaVu Sans", sans-serif;
     font-size: 13px;
 }
 QWidget#Sidebar {
-    background-color: #080d0c;
-    border-right: 1px solid #233d35;
+    background-color: #040b16;
+    border-right: 1px solid #1a3663;
 }
 QFrame#BrandHeader { background: transparent; }
 QLabel#BrandTitle {
-    color: #f6de92;
+    color: #e8f1ff;
     font-family: "Cinzel", "Georgia", "DejaVu Serif", serif;
     font-size: 17px;
     font-weight: 800;
     letter-spacing: 1.1px;
 }
 QLabel#BrandSub {
-    color: #3cd6a0;
+    color: #5cc8ff;
     font-size: 11px;
     font-weight: 700;
     letter-spacing: 0.7px;
 }
 QFrame#LangPill {
-    background-color: #111a18;
-    border: 1px solid #2b473e;
+    background-color: #09162b;
+    border: 1px solid #1e3f73;
     border-radius: 8px;
 }
 QPushButton#LangBtn {
     background: transparent;
-    color: #9cb0a7;
+    color: #9ab4d6;
     border: none;
     border-radius: 6px;
     padding: 6px 10px;
@@ -122,102 +123,102 @@ QPushButton#LangBtn {
     font-size: 12px;
 }
 QPushButton#LangBtn[active="true"] {
-    background: qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 #1c7859, stop:1 #3cd6a0);
-    color: #080d0c;
+    background: qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 #2585ff, stop:1 #5cc8ff);
+    color: #040b16;
 }
 QPushButton#SubTab {
-    background-color: #111a18;
-    color: #9cb0a7;
-    border: 1px solid #2b473e;
+    background-color: #09162b;
+    color: #9ab4d6;
+    border: 1px solid #1e3f73;
     border-radius: 8px;
     padding: 6px 14px;
     font-weight: 700;
     font-size: 12px;
 }
 QPushButton#SubTab:hover {
-    border-color: #3cd6a0;
-    color: #f3ede0;
+    border-color: #5cc8ff;
+    color: #e8f1ff;
 }
 QPushButton#SubTab[active="true"] {
-    background: qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 #1c5643, stop:1 #123328);
-    border: 1px solid #e2be62;
-    color: #f6de92;
+    background: qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 #14366b, stop:1 #0b1c36);
+    border: 1px solid #5cc8ff;
+    color: #e8f1ff;
 }
 QPushButton#CatTab {
-    background-color: #111a18;
-    color: #9cb0a7;
-    border: 1px solid #2b473e;
+    background-color: #09162b;
+    color: #9ab4d6;
+    border: 1px solid #1e3f73;
     border-radius: 7px;
     padding: 4px 10px;
     font-weight: 700;
     font-size: 11.5px;
 }
 QPushButton#CatTab:hover {
-    border-color: #3cd6a0;
-    color: #f3ede0;
+    border-color: #5cc8ff;
+    color: #e8f1ff;
 }
 QPushButton#CatTab[active="true"] {
-    background-color: #1c5643;
-    border: 1px solid #e2be62;
-    color: #f6de92;
+    background-color: #14366b;
+    border: 1px solid #5cc8ff;
+    color: #e8f1ff;
 }
 QFrame#StatusCard {
-    background-color: #111a18;
-    border: 1px solid #2b473e;
+    background-color: #09162b;
+    border: 1px solid #1e3f73;
     border-radius: 10px;
 }
 QLabel#Eyebrow {
-    color: #e2be62;
+    color: #5cc8ff;
     font-size: 11px;
     font-weight: 700;
     letter-spacing: 1.1px;
     text-transform: uppercase;
 }
 QLabel#PageTitle {
-    color: #f6de92;
+    color: #e8f1ff;
     font-family: "Cinzel", "Georgia", "DejaVu Serif", serif;
     font-size: 22px;
     font-weight: 800;
 }
 QLabel#PageDesc {
-    color: #9cb0a7;
+    color: #9ab4d6;
     font-size: 12px;
 }
 QFrame#Card {
-    background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 #13211e, stop:1 #0f1816);
-    border: 1px solid #2b473e;
+    background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 #0b1c36, stop:1 #06101f);
+    border: 1px solid #1e3f73;
     border-radius: 12px;
 }
 QFrame#ModalFrame {
-    background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 #142822, stop:1 #0b1110);
-    border: 2px solid #e2be62;
+    background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 #0b1c36, stop:1 #06101f);
+    border: 2px solid #5cc8ff;
     border-radius: 14px;
 }
 QLabel#CardTitle {
-    color: #f6de92;
+    color: #e8f1ff;
     font-size: 15px;
     font-weight: 700;
 }
 QLabel#CardHint {
-    color: #9cb0a7;
+    color: #9ab4d6;
     font-size: 12px;
 }
 QLabel#FieldLabel {
-    color: #dbe6df;
+    color: #d4e4f7;
     font-size: 12px;
     font-weight: 600;
 }
 QLineEdit, QComboBox, QSpinBox {
-    background-color: #080d0c;
-    color: #f3ede0;
-    border: 1px solid #2e4c42;
+    background-color: #040b16;
+    color: #e8f1ff;
+    border: 1px solid #224880;
     border-radius: 8px;
     padding: 7px 10px;
-    selection-background-color: #249872;
+    selection-background-color: #2585ff;
     selection-color: #ffffff;
 }
 QLineEdit:focus, QComboBox:focus, QSpinBox:focus {
-    border: 1px solid #e2be62;
+    border: 1px solid #5cc8ff;
 }
 QComboBox::drop-down { border: none; width: 24px; }
 QComboBox::down-arrow {
@@ -226,14 +227,14 @@ QComboBox::down-arrow {
     height: 14px;
 }
 QComboBox QAbstractItemView {
-    background-color: #111a18;
-    color: #f3ede0;
-    border: 1px solid #e2be62;
-    selection-background-color: #1c5643;
-    selection-color: #f6de92;
+    background-color: #09162b;
+    color: #e8f1ff;
+    border: 1px solid #5cc8ff;
+    selection-background-color: #14366b;
+    selection-color: #e8f1ff;
 }
 QCheckBox {
-    color: #dbe6df;
+    color: #d4e4f7;
     spacing: 8px;
     font-weight: 500;
 }
@@ -241,48 +242,48 @@ QCheckBox::indicator {
     width: 17px;
     height: 17px;
     border-radius: 4px;
-    border: 1px solid #3c695a;
-    background-color: #080d0c;
+    border: 1px solid #2c5b9e;
+    background-color: #040b16;
 }
 QCheckBox::indicator:checked {
-    background-color: #249872;
-    border: 1px solid #f6de92;
+    background-color: #2585ff;
+    border: 1px solid #e8f1ff;
     image: url(porticons:check.png);
 }
 QPushButton {
-    background-color: #162622;
-    color: #f3ede0;
-    border: 1px solid #35594d;
+    background-color: #0e2242;
+    color: #e8f1ff;
+    border: 1px solid #244c87;
     border-radius: 8px;
     padding: 8px 14px;
     font-weight: 700;
 }
 QPushButton:hover {
-    background-color: #1e3a31;
-    border-color: #e2be62;
-    color: #f6de92;
+    background-color: #163666;
+    border-color: #5cc8ff;
+    color: #ffffff;
 }
 QPushButton:disabled {
-    color: #5f756c;
-    background-color: #0f1715;
-    border-color: #1e2e29;
+    color: #5a7396;
+    background-color: #071122;
+    border-color: #142847;
 }
 QPushButton#PrimaryBtn {
-    background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 #269c75, stop:0.55 #1c7859, stop:1 #145942);
-    border: 1px solid #e2be62;
+    background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 #2585ff, stop:0.55 #1864d4, stop:1 #104699);
+    border: 1px solid #5cc8ff;
     color: #ffffff;
     font-weight: 800;
     padding: 9px 18px;
 }
 QPushButton#PrimaryBtn:hover {
-    background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 #32b88b, stop:0.55 #249872, stop:1 #197053);
-    border: 1px solid #f6de92;
+    background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 #5cc8ff, stop:0.55 #2585ff, stop:1 #1864d4);
+    border: 1px solid #e8f1ff;
 }
 QProgressBar#BuildProgress {
-    background-color: #080d0c;
-    border: 1px solid #2b473e;
+    background-color: #040b16;
+    border: 1px solid #1e3f73;
     border-radius: 8px;
-    color: #f6de92;
+    color: #e8f1ff;
     text-align: center;
     font-weight: 700;
     font-size: 11.5px;
@@ -290,54 +291,54 @@ QProgressBar#BuildProgress {
     max-height: 22px;
 }
 QProgressBar#BuildProgress::chunk {
-    background: qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 #1c7859, stop:0.6 #3cd6a0, stop:1 #e2be62);
+    background: qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 #1864d4, stop:0.6 #2585ff, stop:1 #5cc8ff);
     border-radius: 7px;
 }
 QPlainTextEdit#LogBox {
-    background-color: #060a09;
-    color: #d6e4dd;
-    border: 1px solid #233d35;
+    background-color: #030812;
+    color: #d4e4f7;
+    border: 1px solid #1a3663;
     border-radius: 10px;
     font-family: "JetBrains Mono", "Fira Code", "DejaVu Sans Mono", monospace;
     font-size: 11.5px;
     padding: 8px;
 }
 QPlainTextEdit#TreeBox {
-    background-color: #060a09;
-    color: #f3ede0;
-    border: 1px solid #2b473e;
+    background-color: #030812;
+    color: #e8f1ff;
+    border: 1px solid #1e3f73;
     border-radius: 10px;
     font-family: "JetBrains Mono", "Fira Code", "DejaVu Sans Mono", monospace;
     font-size: 11.5px;
     padding: 10px;
 }
 QFrame#ModCard {
-    background-color: #111a18;
-    border: 1px solid #2b473e;
+    background-color: #09162b;
+    border: 1px solid #1e3f73;
     border-radius: 10px;
 }
 QFrame#ModCard[selected="true"] {
-    background-color: #162923;
-    border: 2px solid #e2be62;
+    background-color: #10264a;
+    border: 2px solid #5cc8ff;
 }
 QListWidget#ModList {
-    background-color: #080d0c;
-    color: #f3ede0;
-    border: 1px solid #2b473e;
+    background-color: #040b16;
+    color: #e8f1ff;
+    border: 1px solid #1e3f73;
     border-radius: 8px;
     padding: 4px;
 }
 QPushButton#GithubLink {
     background: transparent;
     border: none;
-    color: #7da393;
+    color: #7fa1cc;
     font-size: 10.5px;
     font-weight: 600;
     padding: 4px 2px;
     text-align: center;
 }
 QPushButton#GithubLink:hover {
-    color: #f6de92;
+    color: #e8f1ff;
     text-decoration: underline;
 }
 QScrollArea, QWidget#qt_scrollarea_viewport, QWidget#ModsGridHost, QWidget#ScrollPage {
@@ -345,18 +346,18 @@ QScrollArea, QWidget#qt_scrollarea_viewport, QWidget#ModsGridHost, QWidget#Scrol
     background: transparent;
 }
 QScrollBar:vertical {
-    background: #0b1110;
+    background: #06101f;
     width: 8px;
     border-radius: 4px;
     margin: 2px;
 }
 QScrollBar::handle:vertical {
-    background: #2b473e;
+    background: #1e3f73;
     border-radius: 4px;
     min-height: 28px;
 }
 QScrollBar::handle:vertical:hover {
-    background: #3cd6a0;
+    background: #2585ff;
 }
 QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {
     height: 0px;
@@ -611,7 +612,7 @@ def validate_decrypted_input(path_text: str) -> str | None:
     if not txt:
         return "err_no_game"
     p = Path(txt).expanduser()
-    if p.suffix.lower() in FORBIDDEN_ENCRYPTED_EXTS:
+    if p.suffix.lower() in FORBIDDEN_ENCRYPTED_EXTS or p.name.lower() in FORBIDDEN_KEY_FILENAMES:
         return "err_decrypted_only"
     if not p.exists():
         return "err_no_game"
@@ -694,7 +695,7 @@ def _build_qt_classes() -> Any:
         QDir.addSearchPath("porticons", str(ASSETS_DIR))
 
     class PortCrestLogo(QWidget):
-        """Geometric emblem seal (customize per game to match its in-game PS5 HUD)."""
+        """Bayonetta 2 twin-crescent Sapphire Blue & Moonlit Silver sidebar seal."""
 
         def __init__(self, parent: QWidget | None = None) -> None:
             super().__init__(parent)
@@ -704,15 +705,15 @@ def _build_qt_classes() -> Any:
             del event
             painter = QPainter(self)
             painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
-            painter.setPen(QPen(QColor("#e2be62"), 2.0))
-            painter.setBrush(QColor("#111a18"))
+            painter.setPen(QPen(QColor("#e8f1ff"), 2.0))
+            painter.setBrush(QColor("#09162b"))
             painter.drawEllipse(QRectF(4, 4, 38, 38))
-            painter.setPen(QPen(QColor("#9e8444"), 1.2))
+            painter.setPen(QPen(QColor("#5cc8ff"), 1.2))
             painter.setBrush(Qt.BrushStyle.NoBrush)
             painter.drawEllipse(QRectF(9, 9, 28, 28))
             grad = QLinearGradient(QPointF(15, 11), QPointF(31, 35))
-            grad.setColorAt(0.0, QColor("#3cd6a0"))
-            grad.setColorAt(1.0, QColor("#1c6e53"))
+            grad.setColorAt(0.0, QColor("#5cc8ff"))
+            grad.setColorAt(1.0, QColor("#2585ff"))
             diamond = QPainterPath()
             for idx, (px, py) in enumerate(((23, 11), (33, 23), (23, 35), (13, 23))):
                 if idx == 0:
@@ -720,7 +721,7 @@ def _build_qt_classes() -> Any:
                 else:
                     diamond.lineTo(px, py)
             diamond.closeSubpath()
-            painter.setPen(QPen(QColor("#f6de92"), 1.6))
+            painter.setPen(QPen(QColor("#e8f1ff"), 1.6))
             painter.setBrush(grad)
             painter.drawPath(diamond)
             painter.end()
@@ -730,13 +731,13 @@ def _build_qt_classes() -> Any:
         px.fill(Qt.GlobalColor.transparent)
         painter = QPainter(px)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
-        painter.setPen(QPen(QColor(226, 190, 98, 90), 1.0))
-        painter.setBrush(QColor("#0b1110"))
+        painter.setPen(QPen(QColor(92, 200, 255, 95), 1.0))
+        painter.setBrush(QColor("#06101f"))
         painter.drawEllipse(QRectF(1.0, 1.0, size - 2.0, size - 2.0))
         c = size / 2.0
         r = size * 0.26
         if shape == "triangle":
-            painter.setPen(QPen(QColor("#3cd6a0"), 1.9))
+            painter.setPen(QPen(QColor("#5cc8ff"), 1.9))
             tri = QPainterPath()
             tri.moveTo(c, c - r * 1.1)
             tri.lineTo(c + r * 1.05, c + r * 0.85)
@@ -750,7 +751,7 @@ def _build_qt_classes() -> Any:
             painter.setPen(QPen(QColor("#f66c60"), 1.9))
             painter.drawEllipse(QRectF(c - r, c - r, r * 2.0, r * 2.0))
         elif shape == "cross":
-            painter.setPen(QPen(QColor("#70b4fc"), 2.0, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
+            painter.setPen(QPen(QColor("#2585ff"), 2.0, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
             painter.drawLine(QPointF(c - r, c - r), QPointF(c + r, c + r))
             painter.drawLine(QPointF(c + r, c - r), QPointF(c - r, c + r))
         painter.end()
@@ -817,7 +818,7 @@ def _build_qt_classes() -> Any:
             inner = QHBoxLayout()
             inner.setContentsMargins(8, 8, 2, 8)
             inner.setSpacing(10)
-            self._sym = PSSymbolWidget(shape, "#5f756c")
+            self._sym = PSSymbolWidget(shape, "#5a7396")
             inner.addWidget(self._sym)
 
             col = QVBoxLayout()
@@ -837,24 +838,24 @@ def _build_qt_classes() -> Any:
         def set_active(self, active: bool) -> None:
             self._active = active
             if active:
-                bg = "qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 #1c5643, stop:1 #123328)"
-                border = "1px solid #e2be62"
-                tcol = "#f6de92"
-                scol = "#dbe6df"
+                bg = "qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 #14366b, stop:1 #0b1c36)"
+                border = "1px solid #5cc8ff"
+                tcol = "#e8f1ff"
+                scol = "#b4c6e0"
             else:
                 bg = "transparent"
                 border = "1px solid transparent"
-                tcol = "#c7d8cf"
-                scol = "#7da393"
+                tcol = "#c9dbf2"
+                scol = "#7fa1cc"
             self.setStyleSheet(f"QFrame#NavItem {{ background: {bg}; border: {border}; border-radius: 10px; }}")
             self._bar.setStyleSheet(f"background-color: {self._accent if active else 'transparent'}; border-radius: 2px;")
-            self._sym.set_color(self._accent if active else "#5f756c")
+            self._sym.set_color(self._accent if active else "#5a7396")
             self._title.setStyleSheet(f"font-size: 13px; font-weight: 700; color: {tcol}; background: transparent; border: none;")
             self._sub.setStyleSheet(f"font-size: 11px; color: {scol}; background: transparent; border: none;")
 
         def enterEvent(self, ev: Any) -> None:  # noqa: N802
             if not self._active:
-                self.setStyleSheet("QFrame#NavItem { background-color: #12211d; border: 1px solid #2b473e; border-radius: 10px; }")
+                self.setStyleSheet("QFrame#NavItem { background-color: #0b1c36; border: 1px solid #224880; border-radius: 10px; }")
             super().enterEvent(ev)
 
         def leaveEvent(self, ev: Any) -> None:  # noqa: N802
@@ -874,9 +875,9 @@ def _build_qt_classes() -> Any:
             self,
             *,
             height: int = 136,
-            bg_color: str = "#080d0c",
+            bg_color: str = "#040b16",
             border_color: str = "transparent",
-            fg_color: str = "#9cb0a7",
+            fg_color: str = "#9ab4d6",
             radius: int = 8,
             parent: QWidget | None = None,
         ) -> None:
@@ -1005,7 +1006,7 @@ def _build_qt_classes() -> Any:
             self.img_label = QLabel()
             self.img_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
             self.img_label.setMinimumHeight(440)
-            self.img_label.setStyleSheet("background: #060a09; border: 1px solid #2b473e; border-radius: 10px;")
+            self.img_label.setStyleSheet("background: #030812; border: 1px solid #1e3f73; border-radius: 10px;")
             lay.addWidget(self.img_label, 1)
 
             nav = QHBoxLayout()
@@ -1293,10 +1294,10 @@ def _build_qt_classes() -> Any:
 
             for idx, (shape, accent) in enumerate(
                 (
-                    ("triangle", "#3cd6a0"),
+                    ("triangle", "#5cc8ff"),
                     ("square", "#e882b8"),
                     ("circle", "#f66c60"),
-                    ("cross", "#70b4fc"),
+                    ("cross", "#2585ff"),
                 )
             ):
                 item = SidebarNavItem(shape, accent)
@@ -1765,9 +1766,9 @@ def _build_qt_classes() -> Any:
 
             self.lbl_mod_preview = AspectThumbWidget(
                 height=104,
-                bg_color="#080d0c",
-                border_color="#2b473e",
-                fg_color="#9cb0a7",
+                bg_color="#040b16",
+                border_color="#1e3f73",
+                fg_color="#9ab4d6",
                 radius=8,
             )
             self.lbl_mod_preview.set_placeholder("")
@@ -1965,7 +1966,7 @@ def _build_qt_classes() -> Any:
             if self._ps5_connected:
                 ip = self.ip_edit.text().strip()
                 self.lbl_sidebar_status.setText(f"● PS5: {ip}\n{self._storage_root}")
-                self.lbl_sidebar_status.setStyleSheet("color: #3cd6a0; font-weight: 700;")
+                self.lbl_sidebar_status.setStyleSheet("color: #5cc8ff; font-weight: 700;")
                 self.btn_connect_sb.setText(f"✓ {t['btn_connected_sidebar']}")
             else:
                 self.lbl_sidebar_status.setText(t["status_ready"])
@@ -2465,8 +2466,8 @@ def _build_qt_classes() -> Any:
 
                 thumb = AspectThumbWidget(
                     height=136,
-                    bg_color="#080d0c",
-                    fg_color="#9cb0a7",
+                    bg_color="#040b16",
+                    fg_color="#9ab4d6",
                     radius=8,
                 )
                 clay.addWidget(thumb)

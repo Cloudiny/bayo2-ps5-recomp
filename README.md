@@ -1,73 +1,143 @@
-# `ps5-switch-recomp-template`
+# Bayonetta 2 PS5 Recomp (`bayo2-ps5-recomp`)
 
 [![License: GPL-3.0-or-later](https://img.shields.io/badge/License-GPL--3.0--or--later-blue.svg)](LICENSE)
+[![Upstream: K0NL/B2recomp](https://img.shields.io/badge/Upstream-K0NL%2FB2recomp-2585ff.svg)](https://github.com/K0NL/B2recomp)
 [![Target: PlayStation 5 (RADV NAVI21)](https://img.shields.io/badge/Target-PS5%20Fat%2FSlim%2FPro%20(RADV%20NAVI21)-00439C.svg)](docs/ps5_vk_caps.json)
+[![Title ID: PPSA99205](https://img.shields.io/badge/PS5%20Title%20ID-PPSA99205-5cc8ff.svg)](port_config.json)
 
-> **ES:** Esqueleto universal, **100% autocontenido (Linux)** y parametrizable por `port_config.json` para portear juegos de **Nintendo Switch 1 y Switch 2 → PlayStation 5 (Fat / Slim / Pro)**. Consolida todas las lecciones probadas en hardware real de **TOTK (`totk-ps5-recomp`)**, **OOT (`oot-ps5-recomp`)**, **DK Bananza (`dkb-ps5-recomp`)** y **Orbitals (`orbitals-ps5-recomp`)** — incluyendo FSR 3.1 FrameGen 2x sobre FIFO, salida `119.88 Hz`, multi-almacenamiento (`/data`, `/mnt/ext1`, `/mnt/ext0`, `/mnt/usb0`), herramientas Python puras sin dependencias externas ni fallo AppImage `PYTHONSAFEPATH=1`, y cero archivos temporales en `$HOME`.  
-> **EN:** Universal, **100% self-contained (Linux)**, `port_config.json`-driven starter template for **Nintendo Switch 1 & Switch 2 → PlayStation 5 (Fat / Slim / Pro)** static recompilation ports. Consolidates every real-console engineering breakthrough from **TOTK**, **OOT**, **DK Bananza**, and **Orbitals** — including 2x FSR 3.1 FrameGen over FIFO, `119.88 Hz` HDMI output, multi-storage support (`/data`, `/mnt/ext1`, `/mnt/ext0`, `/mnt/usb0`), bundled pure-Python tools immune to AppImage `PYTHONSAFEPATH=1`, and zero `$HOME` clutter.
+Native PlayStation 5 (Fat / Slim / Pro) static recompilation port and cross-platform Desktop Builder (**Linux AppImage & Offline Windows x64 WSL2 ZIP**) for **Bayonetta 2 (Nintendo Switch v1.2 / `v131072`)**, built on [`K0NL/B2recomp`](https://github.com/K0NL/B2recomp).
+
+> **Legal Notice:** This repository contains **zero** copyrighted game files, NSO binaries, RomFS archives, encryption keys (`prod.keys` / `title.keys`), pre-compiled shaders, `eboot.bin`, or copyrighted artwork. You must supply your own legally obtained, **decrypted** Bayonetta 2 v1.2 (`exefs/` + `romfs/`) dump.
 
 ---
 
-## Contenido del Esqueleto / Template Contents
+## Release v0.1.0 Highlights
 
-| Ruta / Path | Descripción (ES) | Description (EN) |
+- **100% Self-Contained Pipeline:** Fresh clones bundle `third_party/upstream/` (`K0NL/B2recomp`), offline Maxwell-to-GLSL-to-SPIR-V shader prewarm (`scripts/prepare_bayo2_shaders.py`, `B2SPACK1` `shader-cache.pack`), `tools/ufs2tool/`, `tools/nxshader/`, `tools/nup/`, and procedural 4K `BC7_UNORM` artwork generation. Only the open-source `ps5-kit-v1` SDK (`ps5-kit-v1.tar.zst`) is shipped separately in the `ps5-kit-v1` release.
+- **Native 1440p–4K @ 60 FPS + Optional 2X FrameGen:**
+  - **`1440p` (`2560x1440`) Standard (Default)**, **`1080p` (`1920x1080`) Minimum**, and **`4K` (`3840x2160`)**, plus optional **2X RDNA2 FrameGen** (`frame_gen = fsr3`), selectable live in the in-game Sapphire PS5 Control Deck (`L1+R1+Options`).
+  - **Configurable 5-Position + OFF FPS HUD:** Defaults to **Top-Right** (`top_right`), switchable live to Top-Left, Bottom-Left, Bottom-Right, or OFF (`bayo2.ini` `fps_hud` / `fps_hud_pos`).
+  - **1 GiB Flexible Memory & Non-Mutating Build:** Lifts and compiles `third_party/upstream/` cleanly inside `<work_root>` without modifying vendored upstream sources (`scripts/build_bayo2_ps5.py`).
+- **4-Page Sapphire & Moonlit Silver Builder (`△ / □ / ○ / ✕`):**
+  - `△` **Build & Shaders:** Decrypted-only dump selector, resolution/FPS/HUD/FrameGen presets, offline `B2SPACK1` SPIR-V shader pack (`shader-cache.pack`), and ShadowMountPlus `.ffpkg` packer (dynamic UFS2 `-i` inodes).
+  - `□` **PS5 Layout & Art:** Custom cover/logo 4K `BC7_UNORM` DDS generator (`pic0.dds` / `pic1.dds` + `icon0.png`) and live `/app0` / `/data` folder tree preview.
+  - `○` **Mods (RomFS):** Stage and validate local RomFS mod packs into `<mod>/romfs/` (ExeFS/DLL/ReShade blocked) and upload or remove mods over FTP.
+  - `✕` **Deploy to PS5:** Passive FTP upload across `/mnt/ext1`, `/data`, `/mnt/ext0`, and `/mnt/usb0` with strict save protection locking `user/save*`, `users.txt`, and `saves/`.
+
+---
+
+## Disk Space Requirements
+
+| Component | Location | Approximate Size |
 |---|---|---|
-| [port_config.json](port_config.json) | Identidad parametrizada del port (`slug`, `title`, `title_id`, `data_slug`, `env_prefix`, `flexible_memory_bytes`, `scenario`) | Parameterized port metadata (`slug`, `title`, `title_id`, `data_slug`, `env_prefix`, `flexible_memory_bytes`, `scenario`) |
-| [docs/GOLDEN_RULE.es.md](docs/GOLDEN_RULE.es.md) · [docs/GOLDEN_RULE.md](docs/GOLDEN_RULE.md) | Regla de Oro bilingüe completa (TOTK + OOT + DKB + Orbitals + AppImage) | Complete bilingual Golden Rule playbook (TOTK + OOT + DKB + Orbitals + AppImage) |
-| [docs/PS5_SDK_SETUP.md](docs/PS5_SDK_SETUP.md) | Guía de descarga automática, extracción y compilación abierta del `ps5-sdk` (`ps5-kit`) | Automatic download, extraction, and open-source build guide for `ps5-sdk` (`ps5-kit`) |
-| [docs/ps5_vk_caps.json](docs/ps5_vk_caps.json) | Capacidades Vulkan reales verificadas en PS5 (`RADV NAVI21`, `UMA_ZERO_COPY_OK`, `16 KiB` align) | Hardware-verified PS5 Vulkan caps (`RADV NAVI21`, `UMA_ZERO_COPY_OK`, `16 KiB` alignment) |
-| `ps5/` | Capa nativa PS5 genérica (`port_*.c`, `port_*.h`, `ps5-port.ld`): DMEM zeroing en VA privada, `SHADOW=0`, `port_ps5_data_root()` multi-disco, DualSense, AudioOut `240↔256`, VP9, `VK_KHR_display` 60/120 Hz, `port_fg_bridge` FSR 3.1 + watchdog + salida limpia `LoadExec("exit")` | Parameterized PS5 native layer (`port_*.c`, `port_*.h`, `ps5-port.ld`): private-VA DMEM zeroing, `SHADOW=0`, multi-drive `port_ps5_data_root()`, DualSense, `240↔256` AudioOut, VP9, `VK_KHR_display` 60/120 Hz, `port_fg_bridge` FSR 3.1 + watchdog + clean `LoadExec("exit")` |
-| `builder/` | GUI PyQt6 Obsidian & Gold + CLI (`cli.py`, `gui.py`), extractor autocontenido `.nup`/`.nx`/`.xci`/`.nsp`/`.zip` (`game_source.py`, `romfs_index.py`, `nx_unpack.py`, `nup_unpack.py`), generador 4K `DX10 BC7_UNORM` auto-fit (`artwork.py`, `bc7_dds.py`), despliegue FTP atómico/save-safe + detector de unidades PS5 (`ftp_deploy.py`) | Obsidian & Gold PyQt6 GUI + CLI, self-contained `.nup`/`.nx`/`.xci`/`.nsp`/`.zip` extractor, auto-fit 4K `DX10 BC7_UNORM` cover encoder, atomic save-safe FTP deployer + PS5 drive detector |
-| [scripts/init_new_port.py](scripts/init_new_port.py) | Clona e inicializa un repositorio nuevo listo para compilar con su `slug`, `TITLE_ID` y escenario | Clones & customizes a brand-new ready-to-build repo with its own `slug`, `TITLE_ID`, and scenario |
-| [scripts/preflight_audit.py](scripts/preflight_audit.py) | Auditoría de viabilidad (`.nup`/`.nx`/`.xci`/`.nsp`/carpeta → escenario A/B/C, NVN1/NVN2, UE4/UE5, NSO0 `.text` vs `FMEM`) | Viability preflight auditor (`.nup`/`.nx`/`.xci`/`.nsp`/folder → Scenario A/B/C, NVN1/NVN2, UE4/UE5, NSO0 `.text` vs `FMEM`) |
-| `scripts/` (`build_port_ps5.py`, `build_runtime_ps5.py`, `build_smoke_ps5.py`, `make_appimage.py`, `prepare_ps5_shaders.py`, `shader_census.py`, `pack_shader_cache.py`, `ps_prompts.py`, `gen_ps5_ini.py`, `gen_vk_dispatch.py`, `ps5_test_harness.py`) | Pipeline completo Linux: lift, cross-compile `clang`/`ld.lld`/`ps5-native-tool`, empaquetado `.work` aislado, AppImage libre de `PYTHONSAFEPATH`, shaders `TKSPACK1`, INI 2x FSR3, prompts PlayStation y arnés FTP/OrbitPlay/ShadowMount+ | Full Linux build, shader prep, AppImage bundler (safe against `PYTHONSAFEPATH`), PlayStation prompt patcher, FSR3 INI generator, and atomic FTP/OrbitPlay/ShadowMount+ harness |
+| Decrypted Bayonetta 2 v1.2 dump (`exefs/` + `romfs/`) | Host PC (user-supplied) | ~13–14 GB |
+| Recompiled C sources + PS5 objects (`<work_root>`) | Host PC (temporary build work dir) | ~6–10 GB |
+| Loose PS5 title output (`out/PPSA99205/`) | Host PC | ~14 GB |
+| Optional all-in-one UFS2 `PPSA99205.ffpkg` | Host PC (if ShadowMountPlus `.ffpkg` enabled) | ~14 GB |
+| Installed game + `shader-cache.pack` + saves | PS5 (`/mnt/ext1`, `/mnt/ext0`, `/mnt/usb0`, or `/data`) | ~15 GB |
 
 ---
 
-## Uso Rápido / Quickstart
+## Install & Configure the PS5 Homebrew SDK (`ps5-kit-v1`)
 
-1. **Auditar un juego / Audit game viability:**
-   ```bash
-   python3 scripts/preflight_audit.py /path/to/game_dump_or_file
-   ```
-2. **Crear un nuevo port aislado / Bootstrap a new isolated port repo:**
-   ```bash
-   python3 scripts/init_new_port.py \
-     --slug mygame \
-     --title "My Game" \
-     --title-id PPSA99210 \
-     --scenario monolithic_platform \
-     --out ../mygame-ps5-recomp \
-     --git-init
-   ```
-3. **Compilar Smoke o Port completo (sin escribir en `$HOME`) / Build Smoke or Full Port:**
-   ```bash
-   python3 scripts/build_smoke_ps5.py
-   python3 scripts/build_port_ps5.py --game-dir /path/to/game --mode vulkan --pack-romfs --storage /mnt/ext1 --out-dir /mnt/Games/mygame/Out-PS5
-   ```
-4. **Empaquetar AppImage Linux y ejecutar pruebas en PS5 / Package AppImage & Run PS5 Harness:**
-   ```bash
-   ./scripts/build_reproducible_appimage.sh               # AppImage ligero (~11 MiB); usa third_party/ps5-sdk/ junto a out/
-   ./scripts/build_reproducible_appimage.sh --bundle-sdk  # Embebe third_party/ps5-sdk/ dentro del AppImage (100% portable aunque borres el repo)
-   python3 scripts/ps5_test_harness.py --host <PS5_IP> --data-root /mnt/ext1/mygame-ps5 --exit --shadowmount-remount --launch PPSA99210 --wake --input "CROSS 250" --snap snap.png --logs ./logs
-   ```
+Only the open-source **PS5 Homebrew SDK (`ps5-kit-v1`)** is external — no proprietary Sony SDK is required or supported.
 
-### Requisitos del Sistema Linux (Arch / Ubuntu)
-- **Arch Linux / EndeavourOS:**
+### 1. Install Linux Host Dependencies
+
+- **Arch Linux / CachyOS / SteamOS / EndeavourOS:**
   ```bash
-  sudo pacman -S --needed base-devel git python python-pip ninja zstd opus tar squashfs-tools curl vulkan-headers dotnet-sdk
+  sudo pacman -S --needed base-devel git python python-pip ninja zstd opus tar squashfs-tools curl vulkan-headers spirv-tools dotnet-sdk 7zip
   ```
 - **Ubuntu 24.04+ / Debian / Linux Mint:**
   ```bash
   sudo apt update
-  sudo apt install -y build-essential git python3 python3-venv python3-pip ninja-build zstd libzstd-dev libopus-dev tar squashfs-tools curl libvulkan-dev libxcb-cursor0 libegl1 libxkbcommon-x11-0 dotnet-sdk-8.0
+  sudo apt install -y build-essential clang lld git python3 python3-venv python3-pip ninja-build zstd libzstd-dev libopus-dev tar squashfs-tools curl libvulkan-dev spirv-tools p7zip-full libxcb-cursor0 libegl1 libxkbcommon-x11-0
+  # Install .NET 10 SDK (via apt if available or official dotnet-install.sh --channel 10.0)
   ```
-  *(Consulta [docs/PS5_SDK_SETUP.md](docs/PS5_SDK_SETUP.md) para detalle de `.NET 10.0` y extracción del `ps5-sdk`.)*
+- **Fedora:**
+  ```bash
+  sudo dnf install -y @development-tools clang lld git python3 python3-pip ninja-build zstd libzstd-dev opus-devel tar squashfs-tools curl vulkan-headers spirv-tools p7zip-plugins dotnet-sdk-10.0
+  ```
+
+### 2. Download & Extract `ps5-kit-v1` (Preserve Archive Layout)
+
+Download `ps5-kit-v1.tar.zst` and its `.sha256` sidecar from the **`bayo2-ps5-recomp` `ps5-kit-v1` release** and extract directly into `~/ps5-kit` without stripping top-level directories:
+
+```bash
+mkdir -p ~/ps5-kit
+curl -L -o ps5-kit-v1.tar.zst "https://github.com/Cloudiny/bayo2-ps5-recomp/releases/download/ps5-kit-v1/ps5-kit-v1.tar.zst"
+curl -L -o ps5-kit-v1.tar.zst.sha256 "https://github.com/Cloudiny/bayo2-ps5-recomp/releases/download/ps5-kit-v1/ps5-kit-v1.tar.zst.sha256"
+sha256sum -c ps5-kit-v1.tar.zst.sha256
+tar --zstd -xf ps5-kit-v1.tar.zst -C ~/ps5-kit
+export BAYO2_PS5_SDK_SRC=~/ps5-kit
+```
+
+Or run the automatic downloader:
+
+```bash
+python3 scripts/setup_ps5_sdk.py --download
+```
 
 ---
 
-## Licencia y Higiene Legal / License & Legal Hygiene
+## Quickstart (From a Clean Clone)
 
-- Licenciado bajo **`GPL-3.0-or-later`** ([LICENSE](LICENSE) · [CREDITS.md](CREDITS.md)).
-- **Cero** archivos con derechos de autor, ROMs, claves, shaders compilados ni rutas personales hardcodeadas.
-- Compatible 100% con flujo nativo Linux (`x86_64`).
+### 1. Clone, Create Python Virtual Environment & Build the Linux AppImage
+
+Make sure `ps5-kit-v1` is extracted to `~/ps5-kit` first (step 2 above — verify `~/ps5-kit/kit/kit.json` and `~/ps5-kit/tools/bin/clang` exist):
+
+```bash
+git clone https://github.com/Cloudiny/bayo2-ps5-recomp.git
+cd bayo2-ps5-recomp
+
+python3 -m venv .venv
+.venv/bin/pip install -r requirements.txt
+
+# Build the Linux AppImage (out/PS5Bayo2Builder-v0.1.0-linux-x64.AppImage)
+.venv/bin/python scripts/make_appimage.py
+
+# Launch PS5Bayo2Builder (auto-detects ~/ps5-kit, or override via BAYO2_PS5_SDK_SRC)
+BAYO2_PS5_SDK_SRC=~/ps5-kit ./out/PS5Bayo2Builder-v0.1.0-linux-x64.AppImage
+```
+
+> **Note:** On Arch/CachyOS/Ubuntu, `scripts/make_appimage.py` requires `appimagetool` on `PATH` (or `~/.local/bin/appimagetool`). You can also launch the GUI directly without packaging via `.venv/bin/python -m builder.gui`.
+
+### 2. Optional: CLI Preflight & PS5 Static Build
+
+```bash
+.venv/bin/python scripts/bayo2_preflight_audit.py /path/to/bayo2_v1.2_decrypted
+.venv/bin/python scripts/build_bayo2_ps5.py --game-dir /path/to/bayo2_v1.2_decrypted --storage /mnt/ext1 --ffpkg
+```
+
+### 3. Package Complete Offline Windows x64 WSL2 ZIP
+
+```bash
+# Complete Offline Windows x64 Builder (PS5Bayo2Builder.exe + runtime + project + wsl-rootfs.tar + ps5-kit-v1.tar.zst)
+.venv/bin/python scripts/prepare_private_wsl_image.py --docker --out out
+.venv/bin/python scripts/make_windows_builder.py \
+  --rootfs out/wsl-rootfs.tar \
+  --rootfs-sha256 out/wsl-rootfs.tar.sha256 \
+  --package-manifest out/wsl-rootfs-packages.txt \
+  --sdk-archive out/ps5-kit-v1.tar.zst \
+  --out out/PS5Bayo2Builder-v0.1.0-windows-x64.zip
+```
+
+---
+
+## Windows 10/11 Setup & Usage (Complete Offline WSL2 Builder)
+
+1. Enable **WSL2** on Windows 10 (2004+) / Windows 11 64-bit by running in **PowerShell as Administrator**:
+   ```powershell
+   wsl --install --no-distribution
+   ```
+   Reboot if prompted and verify `wsl --status` reports Default Version `2` (Intel VT-x / AMD-V enabled in BIOS).
+2. Download and extract **all files** from `PS5Bayo2Builder-v0.1.0-windows-x64.zip` into a short writable folder (e.g., `C:\PS5Bayo2Builder\`).
+3. Launch **`PS5Bayo2Builder.exe`**. On first build or Verify Kit, the builder automatically imports its private `PS5Bayo2Builder-v2` Ubuntu 24.04 WSL2 distro under `%LOCALAPPDATA%\PS5Bayo2Builder\wsl\` along with the bundled `ps5-kit-v1` SDK — never altering personal WSL distributions.
+4. For advanced details, see [docs/windows-offline-release.md](docs/windows-offline-release.md).
+
+---
+
+## Licensing & Attribution
+
+- PS5 platform layer, Sapphire Control Deck, Desktop Builder, and packaging scripts are licensed under **GPL-3.0-or-later** ([LICENSE](LICENSE)) with **GPLv3 Section 7(b) Author Attribution** ([NOTICE](NOTICE)): the brief PS5 startup boot toast, in-game Control Deck credit (`GITHUB.COM/CLOUDINY`), and Builder repo attribution are designated as *Appropriate Legal Notices* and must be preserved in redistributed or modified builds.
+- Vendored upstream components from [`K0NL/B2recomp`](https://github.com/K0NL/B2recomp) preserve their original **GPL-3.0-or-later** notices under `third_party/upstream/LICENSE` and `third_party/upstream/NOTICE.md`; see [CREDITS.md](CREDITS.md) for full third-party attribution.

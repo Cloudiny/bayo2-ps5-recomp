@@ -285,6 +285,10 @@ def build(
                 encoding="ascii",
             )
         shutil.copyfile(ROOT / "scripts" / "windows_runtime_sources.txt", folder / "RUNTIME-NOTICES.txt")
+        for doc_name in ("NOTICE", "LICENSE", "CREDITS.md"):
+            src_doc = ROOT / doc_name
+            if src_doc.is_file():
+                shutil.copyfile(src_doc, folder / doc_name)
         runtime = folder / "runtime"
         for line in LOCK.read_text(encoding="utf-8").splitlines():
             if not line or line.startswith("#"):

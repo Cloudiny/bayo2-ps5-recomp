@@ -17,7 +17,11 @@ PROJECT_ROOT = Path(__file__).resolve().parent.parent
 def test_port_config_schema_and_consistency() -> None:
     cfg = load_port_config(PROJECT_ROOT)
     for key in DEFAULT_PORT_CONFIG:
-        assert key in cfg and cfg[key] is not None
+        assert key in cfg
+        if key == "default_ps_prompts_mod":
+            assert cfg[key] is None or isinstance(cfg[key], dict)
+        else:
+            assert cfg[key] is not None
     assert cfg["slug"]
     assert cfg["data_slug"] == f"{cfg['slug']}-ps5"
     assert cfg["ini_name"] == f"{cfg['slug']}.ini"

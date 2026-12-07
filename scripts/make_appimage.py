@@ -47,13 +47,30 @@ ISOLATED_HEADER_ENTRIES: tuple[str, ...] = (
     "vma",
 )
 
-FORBIDDEN_EXTENSIONS: tuple[str, ...] = (".xci", ".nsp", ".nup", ".nx", ".keys", ".bfarc.zs")
+FORBIDDEN_EXTENSIONS: tuple[str, ...] = (
+    ".xci",
+    ".nsp",
+    ".nsz",
+    ".xcz",
+    ".nca",
+    ".nup",
+    ".nx",
+    ".keys",
+    ".bfarc.zs",
+)
 FORBIDDEN_DIRS: frozenset[str] = frozenset({"romfs", "exefs"})
 FORBIDDEN_FILENAMES: frozenset[str] = frozenset(
-    {"prod.keys", "title.keys", "eboot.bin", "romfs-index.bin", "aoc-index.bin"}
+    {
+        "prod.keys",
+        "title.keys",
+        "eboot.bin",
+        "romfs-index.bin",
+        "aoc-index.bin",
+        "shader-cache.pack",
+    }
 )
 _LEGACY_PATTERN = re.compile(
-    r"\b(totk|oot|longshot|hyrule|dkb|bananza|orbitals|PPSA99198|PPSA99199|PPSA99200|PPSA99201)\b",
+    r"\b(totk|oot|longshot|hyrule|dkb|bananza|orbitals|bayo3|PPSA99198|PPSA99199|PPSA99200|PPSA99201|PPSA99204)\b",
     re.IGNORECASE,
 )
 
@@ -216,38 +233,55 @@ def stage_appdir(
     for dir_name in ("builder", "scripts", "ps5"):
         _copy_clean_tree(PROJECT_ROOT / dir_name, share_root / dir_name)
 
-    ufs2_src = PROJECT_ROOT / "tools" / "ufs2tool"
-    if ufs2_src.is_dir():
-        _copy_clean_tree(ufs2_src, share_root / "tools" / "ufs2tool")
-
-    nxshader_src = PROJECT_ROOT / "tools" / "nxshader"
-    if nxshader_src.is_dir():
-        _copy_clean_tree(nxshader_src, share_root / "tools" / "nxshader")
+    for tool_name in ("ufs2tool", "nxshader", "nup"):
+        tool_src = PROJECT_ROOT / "tools" / tool_name
+        if tool_src.is_dir():
+            _copy_clean_tree(tool_src, share_root / "tools" / tool_name)
 
     upstream_src = PROJECT_ROOT / "third_party" / "upstream"
     if upstream_src.is_dir():
         (share_root / "third_party").mkdir(parents=True, exist_ok=True)
         _copy_clean_tree(upstream_src, share_root / "third_party" / "upstream")
 
-    for doc_name in ("port_config.json", "LICENSE", "LICENSE-MIT", "NOTICE", "CREDITS.md", "README.md", "requirements.txt"):
+    for doc_name in (
+        "port_config.json",
+        "LICENSE",
+        "LICENSE-MIT",
+        "NOTICE",
+        "CREDITS.md",
+        "README.md",
+        "PORT_BOOTSTRAP.md",
+        "requirements.txt",
+    ):
         src_doc = PROJECT_ROOT / doc_name
         if src_doc.is_file():
             shutil.copy2(src_doc, share_root / doc_name)
 
-    # Bundle Python-version-independent pure-Python/ctypes lifter deps (e.g. capstone) so
-    # AppRun (which invokes host /usr/bin/python3, not .venv) works on any Linux distro.
-    cap_spec = importlib.util.find_spec("capstone")
-    if cap_spec and cap_spec.submodule_search_locations:
-        cap_src = Path(next(iter(cap_spec.submodule_search_locations)))
-        if cap_src.is_dir():
-            _copy_clean_tree(cap_src, share_root / "_pydeps" / "capstone")
+    # Bundle pure-Python / ctypes lifter deps (e.g. capstone) from active env, system site-packages,
+    # or PROJECT_ROOT/.venv so AppRun (which invokes host /usr/bin/python3) works out of the box.
+    pydeps_dst = share_root / "_pydeps"
+    pydeps_dst.mkdir(parents=True, exist_ok=True)
+    for pkg_name in ("capstone",):
+        pkg_src: Path | None = None
+        spec = importlib.util.find_spec(pkg_name)
+        if spec and spec.submodule_search_locations:
+            cand = Path(next(iter(spec.submodule_search_locations)))
+            if cand.is_dir():
+                pkg_src = cand
+        if pkg_src is None:
+            for venv_sp in sorted((PROJECT_ROOT / ".venv").glob("lib/python*/site-packages")):
+                cand = venv_sp / pkg_name
+                if cand.is_dir():
+                    pkg_src = cand
+                    break
+        if pkg_src is not None:
+            _copy_clean_tree(pkg_src, pydeps_dst / pkg_name)
+
     (share_root / "docs").mkdir(parents=True, exist_ok=True)
     shutil.copy2(PROJECT_ROOT / "docs" / "ps5_vk_caps.json", share_root / "docs" / "ps5_vk_caps.json")
     variants_tsv = PROJECT_ROOT / "docs" / f"{PORT_SLUG}_shader_variants.tsv"
     if variants_tsv.is_file():
         shutil.copy2(variants_tsv, share_root / "docs" / f"{PORT_SLUG}_shader_variants.tsv")
-    shutil.copy2(PROJECT_ROOT / "LICENSE", share_root / "LICENSE")
-    shutil.copy2(PROJECT_ROOT / "README.md", share_root / "README.md")
 
     if bundle_runtime_lib:
         runtime_a = PROJECT_ROOT / "build" / RUNTIME_LIB_NAME
