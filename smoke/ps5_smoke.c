@@ -1,15 +1,16 @@
 /*
- * ps5-switch-recomp-template - Phase 0 Hardware & RADV Smoke Executable (Title ID: PPSA99299)
+ * bayo2-ps5-recomp - Phase 0 Hardware & RADV Smoke Executable (Title ID: PPSA99205)
  * SPDX-License-Identifier: GPL-3.0-or-later
  *
  * Captures:
- *   1. PS5 firmware + DMEM (12,016 MiB) / FMEM (720 MiB) + floor 220 MiB + wchar_t==2
+ *   1. PS5 firmware + DMEM (12,016 MiB) / FMEM (1,024 MiB) + floor 220 MiB + wchar_t==2
  *   2. Static RADV NAVI21 instance & GPU enumeration via vk_icdGetInstanceProcAddr
  *   3. Required extensions (VK_KHR_swapchain, VK_KHR_push_descriptor,
  *      VK_EXT_depth_clip_control, VK_EXT_external_memory_host) + diagnostic extensions
  *   4. Exact vk_caps tuple (float64, sbuf_align, subgroup[4], gather_bits)
- *   5. Live VK_EXT_external_memory_host probe on a 2 MiB DMEM allocation
+ *   5. Live VK_EXT_external_memory_host probe on a 2 MiB DMEM allocation (type 12)
  *      (UMA_ZERO_COPY_OK vs FALLBACK_SHADOW_ON)
+ *   6. Bayo2 39-bit VA probes: primary 0x71_0000_0000 and W3 [144 GiB, 256 GiB)
  */
 
 #include <stdarg.h>
@@ -27,6 +28,10 @@
 
 #include "port_plat_ps5.h"
 #include "port_radv_fixes.h"
+#include "bayo2_ps5_va.h"
+
+_Static_assert(BAYO2_PS5_DIRECT_MEM_TYPE == PS5_KERNEL_DIRECT_TYPE_CPU,
+               "Bayo2 DMEM type must match PS5_KERNEL_DIRECT_TYPE_CPU (12)");
 
 extern int32_t sceSystemServiceHideSplashScreen(void);
 extern int32_t sceKernelUsleep(uint32_t microseconds);
@@ -121,7 +126,7 @@ static bool probe_external_memory_host_dmem(
 
     int32_t rc = sceKernelAllocateDirectMemory(
         0, search_end, probe_bytes, PS5_KERNEL_DIRECT_ALIGNMENT,
-        PS5_KERNEL_DIRECT_TYPE_CPU, &phys_addr
+        BAYO2_PS5_DIRECT_MEM_TYPE, &phys_addr
     );
     if (rc != 0) {
         klog_printf("[" PORT_DATA_SLUG "] ext_mem_host probe: FALLBACK_SHADOW_ON (alloc DMEM rc=0x%08x)\n", (unsigned)rc);
@@ -519,8 +524,67 @@ int main(void) {
     if (pfn_destroy_inst) pfn_destroy_inst(instance, NULL);
     free(inst_exts);
 
+    /* Probe Bayo2 primary 0x71_0000_0000 guest VA (informational) and W3 [144, 256) GiB layout */
+    {
+        void *prim_req = (void *)(uintptr_t)BAYO2_PS5_GUEST_BASE_PRIMARY;
+        int prim_rc = sceKernelReserveVirtualRange(
+            &prim_req, (size_t)BAYO2_PS5_GUEST_SIZE, 0, PORT_PS5_DIRECT_UNIT);
+        bool prim_exact = (prim_rc == 0 && (uint64_t)(uintptr_t)prim_req == BAYO2_PS5_GUEST_BASE_PRIMARY);
+        klog_printf(
+            "[" PORT_DATA_SLUG "] BAYO2_VA primary  @ 0x%010llx (+%llu MiB) : %s (rc=0x%x got=0x%010llx)\n",
+            (unsigned long long)BAYO2_PS5_GUEST_BASE_PRIMARY,
+            (unsigned long long)(BAYO2_PS5_GUEST_SIZE >> 20),
+            prim_exact ? "OK" : "UNAVAILABLE (using W3 fallback)",
+            (unsigned)prim_rc,
+            (unsigned long long)(uintptr_t)prim_req
+        );
+        if (prim_rc == 0 && prim_req != NULL) {
+            (void)sceKernelMunmap(prim_req, (size_t)BAYO2_PS5_GUEST_SIZE);
+        }
+
+        static const struct {
+            const char *name;
+            uint64_t base;
+            uint64_t size;
+        } kBayo2W3Regions[] = {
+            {"guest",  BAYO2_PS5_GUEST_BASE_W3,  BAYO2_PS5_GUEST_SIZE_W3},
+            {"heap",   BAYO2_PS5_HEAP_BASE_W3,   BAYO2_PS5_HEAP_SIZE_W3},
+            {"sdk",    BAYO2_PS5_SDK_BASE_W3,    BAYO2_PS5_SDK_SIZE_W3},
+            {"alias",  BAYO2_PS5_ALIAS_BASE_W3,  BAYO2_PS5_ALIAS_SIZE_W3},
+            {"import", BAYO2_PS5_IMPORT_BASE_W3, BAYO2_PS5_IMPORT_SIZE_W3},
+            {"hostfn", BAYO2_PS5_HOSTFN_BASE_W3, BAYO2_PS5_HOSTFN_SIZE_W3},
+            {"stack",  BAYO2_PS5_STACK_BASE_W3,  BAYO2_PS5_STACK_SIZE_W3},
+        };
+        int va_failures = 0;
+        for (size_t i = 0; i < sizeof(kBayo2W3Regions) / sizeof(kBayo2W3Regions[0]); ++i) {
+            void *req = (void *)(uintptr_t)kBayo2W3Regions[i].base;
+            int rc = sceKernelReserveVirtualRange(
+                &req, (size_t)kBayo2W3Regions[i].size, 0, PORT_PS5_DIRECT_UNIT);
+            bool exact = (rc == 0 && (uint64_t)(uintptr_t)req == kBayo2W3Regions[i].base);
+            klog_printf(
+                "[" PORT_DATA_SLUG "] BAYO2_VA %-8s @ 0x%010llx (+%llu MiB) : %s (rc=0x%x got=0x%010llx)\n",
+                kBayo2W3Regions[i].name,
+                (unsigned long long)kBayo2W3Regions[i].base,
+                (unsigned long long)(kBayo2W3Regions[i].size >> 20),
+                exact ? "OK" : "FAIL",
+                (unsigned)rc,
+                (unsigned long long)(uintptr_t)req
+            );
+            if (rc == 0 && req != NULL) {
+                (void)sceKernelMunmap(req, (size_t)kBayo2W3Regions[i].size);
+            }
+            if (!exact) ++va_failures;
+        }
+        if (va_failures == 0) {
+            klog_printf("[" PORT_DATA_SLUG "] BAYO2_VA_LAYOUT_OK (7/7 regions reserved in W3 <=16 GiB)\n");
+        } else {
+            klog_printf("[" PORT_DATA_SLUG "] BAYO2_VA_LAYOUT_FAIL (failures=%d)\n", va_failures);
+            missing_required += va_failures;
+        }
+    }
+
     if (missing_required == 0) {
-        klog_printf("[" PORT_DATA_SLUG "] PHASE 0 SMOKE PASS: PS5 RADV ready for Switch Port!\n");
+        klog_printf("[" PORT_DATA_SLUG "] PHASE 0 SMOKE PASS: PS5 RADV + Bayo2 VA ready!\n");
     } else {
         klog_printf("[" PORT_DATA_SLUG "] PHASE 0 SMOKE FAIL: missing_required=%d\n", missing_required);
     }
