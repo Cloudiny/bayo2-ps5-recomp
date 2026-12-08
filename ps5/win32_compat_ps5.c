@@ -1510,6 +1510,10 @@ static int hw_prot_for_16k_locked(const VmBlock *blk, uint32_t hp, int is_ww) {
     return 0;
 }
 
+static volatile int32_t g_last_mprotect_rc = 0;
+static volatile uint64_t g_last_mprotect_addr = 0;
+static volatile int g_last_mprotect_prot = 0;
+
 static void sync_hw_prot_locked(uint64_t lo, uint64_t hi) {
     uint64_t cur = align_down_u64(lo, VM_PG_16K);
     uint64_t end = align_up_u64(hi, VM_PG_16K);
@@ -1537,7 +1541,12 @@ static void sync_hw_prot_locked(uint64_t lo, uint64_t hi) {
             }
             run_end += VM_PG_16K;
         }
-        (void)sceKernelMprotect((void *)(uintptr_t)cur, (size_t)(run_end - cur), prot);
+        int32_t mrc = sceKernelMprotect((void *)(uintptr_t)cur, (size_t)(run_end - cur), prot);
+        if (mrc != 0) {
+            g_last_mprotect_rc = mrc;
+            g_last_mprotect_addr = cur;
+            g_last_mprotect_prot = prot;
+        }
         cur = run_end;
     }
 }
@@ -1665,22 +1674,23 @@ static void ps5_fault_signal_handler(int sig, siginfo_t *si, void *uctx) {
     uintptr_t rip = uc ? (uintptr_t)uc->uc_mcontext.mc_rip : 0u;
     int is_write = ((mc_err & 2ULL) != 0ULL);
 
+    uint32_t diag_repeat = 0;
     if (sig == SIGSEGV && fault_addr != 0 && fault_addr < PORT_PS5_GUEST_VA_LIMIT) {
         static _Thread_local uint64_t tl_last_addr = 0;
         static _Thread_local uintptr_t tl_last_rip = 0;
         static _Thread_local uint32_t tl_repeat_count = 0;
-        if (fault_addr == tl_last_addr && rip == tl_last_rip) {
-            ++tl_repeat_count;
-        } else {
+        if (fault_addr != tl_last_addr || rip != tl_last_rip) {
             tl_last_addr = fault_addr;
             tl_last_rip = rip;
             tl_repeat_count = 0;
         }
+        diag_repeat = tl_repeat_count;
 
         if (tl_repeat_count < 4u &&
             __atomic_load_n(&g_vm_owner_tid, __ATOMIC_ACQUIRE) != GetCurrentThreadId()) {
             vm_lock();
             int handled = 0;
+            int made_progress = 0;
             VmRange *r = find_range_locked(fault_addr);
             if (r != NULL) {
                 VmBlock *blk = pt_get_block_locked(fault_addr, 0);
@@ -1700,6 +1710,7 @@ static void ps5_fault_signal_handler(int sig, siginfo_t *si, void *uctx) {
                         if (ensure_unit_backed_locked(u_addr, blk, r->ww)) {
                             sync_hw_prot_locked(u_addr, u_addr + VM_UNIT_64K);
                             handled = 1;
+                            made_progress = 1;
                         }
                     } else if (r->ww && is_write && !ww_is_dirty_16k(blk, hp)) {
                         /* 2) Write-watch dirty-page tracking BEFORE crash/VEH handlers. */
@@ -1707,14 +1718,19 @@ static void ps5_fault_signal_handler(int sig, siginfo_t *si, void *uctx) {
                         ww_set_dirty_16k(blk, hp);
                         sync_hw_prot_locked(hp_addr, hp_addr + VM_PG_16K);
                         handled = 1;
-                    } else if (tl_repeat_count == 0u) {
-                        sync_hw_prot_locked(u_addr, u_addr + VM_UNIT_64K);
+                        made_progress = 1;
+                    } else {
+                        /* 3) Concurrent thread already backed/dirtied the page: sync and retry
+                         * up to 4 consecutive no-progress faults before treating as a real fault. */
+                        uint64_t hp_addr = align_down_u64(fault_addr, VM_PG_16K);
+                        sync_hw_prot_locked(hp_addr, hp_addr + VM_PG_16K);
                         handled = 1;
                     }
                 }
             }
             vm_unlock();
             if (handled) {
+                tl_repeat_count = made_progress ? 0u : (tl_repeat_count + 1u);
                 return;
             }
         }
@@ -1751,12 +1767,38 @@ static void ps5_fault_signal_handler(int sig, siginfo_t *si, void *uctx) {
         snprintf(cpath, sizeof(cpath), "%s/logs/bayo2_crash.log", root);
         int cfd = open(cpath, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0666);
         if (cfd >= 0) {
-            char hdr[256];
+            char hdr[512];
             unsigned long long pie_off = (unsigned long long)rip >= 0x400000ULL ? ((unsigned long long)rip - 0x400000ULL) : (unsigned long long)rip;
             int n = snprintf(hdr, sizeof(hdr),
                              "[bayo2-ps5] CRASH sig=%d addr=0x%llx rip=0x%llx pie_off=0x%llx err=0x%llx\n",
                              sig, (unsigned long long)fault_addr, (unsigned long long)rip, pie_off, (unsigned long long)mc_err);
             if (n > 0) (void)write(cfd, hdr, (size_t)n);
+            /* Dump VM table state for fault_addr without blocking if g_vm_mu is owned by us */
+            DWORD cur_tid = GetCurrentThreadId();
+            DWORD own_tid = __atomic_load_n(&g_vm_owner_tid, __ATOMIC_ACQUIRE);
+            VmRange *dr = (own_tid != cur_tid) ? find_range_locked(fault_addr) : NULL;
+            VmBlock *dblk = (dr && fault_addr < PORT_PS5_GUEST_VA_LIMIT) ? pt_get_block_locked(fault_addr, 0) : NULL;
+            uint32_t dsub = (uint32_t)((fault_addr >> 12) & (VM_SUBPAGES_BLK - 1u));
+            uint32_t du = (uint32_t)((fault_addr >> 16) & (VM_UNITS_BLK - 1u));
+            uint32_t dhp = (uint32_t)((fault_addr >> 14) & (VM_HPAGES_BLK - 1u));
+            void *qs = NULL, *qe = NULL;
+            uint32_t qp = 0;
+            int32_t qrc = sceKernelQueryMemoryProtection((void *)(uintptr_t)fault_addr, &qs, &qe, &qp);
+            int n2 = snprintf(hdr, sizeof(hdr),
+                              "[bayo2-ps5] VM diag: rep=%u cur_tid=%u own_tid=%u r=%p base=0x%llx sz=0x%llx ww=%d blk=%p st=%u dmem=0x%llx dirty=%d want_prot=0x%x qrc=0x%x q=[%p,%p) qprot=0x%x last_mp_rc=0x%x\n",
+                              (unsigned)diag_repeat,
+                              (unsigned)cur_tid, (unsigned)own_tid, (void *)dr,
+                              dr ? (unsigned long long)dr->base : 0ULL,
+                              dr ? (unsigned long long)dr->size : 0ULL,
+                              dr ? dr->ww : -1,
+                              (void *)dblk,
+                              dblk ? (unsigned)dblk->state[dsub] : 255u,
+                              dblk ? (unsigned long long)dblk->dmem_off[du] : 0ULL,
+                              dblk ? ww_is_dirty_16k(dblk, dhp) : -1,
+                              (dr && dblk) ? hw_prot_for_16k_locked(dblk, dhp, dr->ww) : -1,
+                              (unsigned)qrc, qs, qe, qp,
+                              (unsigned)g_last_mprotect_rc);
+            if (n2 > 0) (void)write(cfd, hdr, (size_t)n2);
             (void)dup2(cfd, STDOUT_FILENO);
             (void)dup2(cfd, STDERR_FILENO);
             if (cfd != STDOUT_FILENO && cfd != STDERR_FILENO) close(cfd);
