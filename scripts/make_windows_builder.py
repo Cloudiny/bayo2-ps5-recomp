@@ -13,9 +13,11 @@ from __future__ import annotations
 
 import argparse
 import io
+import os
 import re
 import shutil
 import struct
+import subprocess
 import sys
 import tempfile
 import urllib.request
@@ -314,6 +316,32 @@ def build(
     return output
 
 
+def _maybe_reexec_with_deps(cache: Path, argv: list[str] | None) -> int | None:
+    """Auto-bootstrap an isolated venv with lief==0.17.6 + Pillow when missing in host Python."""
+    try:
+        import lief  # noqa: F401
+        from PIL import Image  # noqa: F401
+        return None
+    except ModuleNotFoundError:
+        if os.environ.get("BAYO2_WIN_BUILDER_VENV") == "1":
+            raise
+    venv_dir = cache / "win-packager-venv"
+    venv_py = venv_dir / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
+    if not venv_py.is_file():
+        cache.mkdir(parents=True, exist_ok=True)
+        print(f"[win-builder] Bootstrapping isolated venv with lief==0.17.6 + Pillow in {venv_dir}...")
+        subprocess.run([sys.executable, "-m", "venv", str(venv_dir)], check=True)
+    subprocess.run(
+        [str(venv_py), "-m", "pip", "install", "-q", "lief==0.17.6", "pillow"],
+        check=True,
+    )
+    env = dict(os.environ)
+    env["BAYO2_WIN_BUILDER_VENV"] = "1"
+    cli_args = list(argv) if argv is not None else sys.argv[1:]
+    res = subprocess.run([str(venv_py), str(Path(__file__).resolve()), *cli_args], env=env)
+    return int(res.returncode)
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--cache", type=Path, default=ROOT / "build" / "windows-downloads")
@@ -351,6 +379,9 @@ def main(argv: list[str] | None = None) -> int:
     offline_args = (args.rootfs, args.rootfs_sha256, args.package_manifest)
     if any(offline_args) and not all(offline_args):
         parser.error("--rootfs, --rootfs-sha256, and --package-manifest must all be provided together")
+    reexec_rc = _maybe_reexec_with_deps(args.cache, argv)
+    if reexec_rc is not None:
+        return reexec_rc
     out = build(
         args.cache,
         args.out,
