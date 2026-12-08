@@ -102,6 +102,7 @@ PS5_REQUIRED_C_SOURCES: tuple[str, ...] = (
     "ps5/waveout_ps5.c",
     "ps5/nnpad_ps5.c",
     "ps5/vk_wsi_ps5.c",
+    "ps5/sdl_wsi_shim_ps5.c",
     "ps5/vk_glslang_ps5.c",
 )
 
