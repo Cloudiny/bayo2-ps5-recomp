@@ -103,6 +103,7 @@ PS5_REQUIRED_C_SOURCES: tuple[str, ...] = (
     "ps5/nnpad_ps5.c",
     "ps5/vk_wsi_ps5.c",
     "ps5/sdl_wsi_shim_ps5.c",
+    "ps5/port_vk_dispatch.c",
     "ps5/vk_glslang_ps5.c",
 )
 
@@ -339,6 +340,10 @@ def build_ps5_cc_args(
         args.extend(["-w", "-Dinline=inline __attribute__((always_inline))"])
     elif resolved_kind == "runtime":
         args.extend(["-w", "-fdeclspec"])
+        if src_path is not None and Path(src_path).name == "boot.c":
+            args.append("-Dmain=bayo2_upstream_main")
+        elif src_path is not None and Path(src_path).name == "hostrt.c":
+            args.append("-Daudit_startup=bayo2_ps5_audit_startup_unused")
     elif resolved_kind == "ps5_c":
         args.extend(["-Wall", "-Werror=implicit-function-declaration"])
     else:  # hud_cpp

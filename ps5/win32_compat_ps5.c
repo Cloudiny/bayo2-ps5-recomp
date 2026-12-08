@@ -257,12 +257,16 @@ void bayo2_ps5_startup_housekeeping(void) {
         snprintf(log_path, sizeof(log_path), "%s/logs/bayo2_boot.log", root);
         int lfd = open(log_path, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0666);
         if (lfd >= 0) {
+            (void)write(lfd, "[bayo2-ps5] startup housekeeping OK\n", 36);
             (void)dup2(lfd, STDOUT_FILENO);
             (void)dup2(lfd, STDERR_FILENO);
             if (lfd != STDOUT_FILENO && lfd != STDERR_FILENO) {
                 close(lfd);
             }
-            setvbuf(stdout, NULL, _IOLBF, 0);
+            (void)freopen(log_path, "a", stdout);
+            (void)freopen(log_path, "a", stderr);
+            setvbuf(stdout, NULL, _IONBF, 0);
+            setvbuf(stderr, NULL, _IONBF, 0);
         }
     } else {
         int devnull = open("/dev/null", O_WRONLY | O_CLOEXEC);
@@ -302,6 +306,9 @@ void bayo2_ps5_startup_housekeeping(void) {
     if (!getenv("SSBU_VK_PRESENT")) {
         setenv("SSBU_VK_PRESENT", "fifo", 0);
     }
+    if (!getenv("SSBU_VK_GPL")) {
+        setenv("SSBU_VK_GPL", "0", 0);
+    }
     if (!getenv("MESA_SHADER_CACHE_DIR")) {
         snprintf(buf, sizeof(buf), "%s/mesa-cache", root);
         (void)mkdir(buf, 0777);
@@ -326,15 +333,53 @@ void bayo2_ps5_startup_housekeeping(void) {
     }
 }
 
+/* PS5 .text is execute-only (XOM); skip hostrt.c audit_trivial() .text byte inspection. */
+void audit_startup(void) {}
+
 /* ---- process arguments and environment ---- */
 int __argc;
 char **__argv;
 
+extern int bayo2_upstream_main(int argc, char **argv) __attribute__((weak));
+
+__attribute__((weak)) int main(int argc, char **argv) {
+    bayo2_ps5_startup_housekeeping();
+    if (!bayo2_upstream_main) {
+        return 0;
+    }
+    if (argc > 1 && argv && argv[1] && argv[1][0] == '/') {
+        return bayo2_upstream_main(argc, argv);
+    }
+    const char *root = port_ps5_data_root();
+    static char elf_path[512];
+    char cand[3][512];
+    snprintf(cand[0], sizeof(cand[0]), "/app0/main.elf");
+    snprintf(cand[1], sizeof(cand[1]), "/app0/exefs/main.elf");
+    snprintf(cand[2], sizeof(cand[2]), "%s/game/exefs/main.elf", root);
+    elf_path[0] = '\0';
+    struct stat st;
+    for (int i = 0; i < 3; ++i) {
+        if (stat(cand[i], &st) == 0) {
+            snprintf(elf_path, sizeof(elf_path), "%s", cand[i]);
+            break;
+        }
+    }
+    if (!elf_path[0]) {
+        snprintf(elf_path, sizeof(elf_path), "%s", cand[0]);
+    }
+    static char *fake_argv[3];
+    fake_argv[0] = (argc > 0 && argv && argv[0]) ? argv[0] : (char *)"/app0/eboot.bin";
+    fake_argv[1] = elf_path;
+    fake_argv[2] = NULL;
+    __argc = 2;
+    __argv = fake_argv;
+    return bayo2_upstream_main(2, fake_argv);
+}
+
 __attribute__((constructor))
-static void compat_args(int argc, char **argv, char **envp) {
-    (void)envp;
-    __argc = argc;
-    __argv = argv;
+static void compat_args(void) {
+    __argc = 0;
+    __argv = NULL;
     bayo2_ps5_startup_housekeeping();
 }
 
@@ -1788,6 +1833,9 @@ void *VirtualAlloc(void *addr, SIZE_T size, DWORD type, DWORD prot) {
         }
     }
     vm_unlock();
+    if ((type & MEM_COMMIT) && n <= (128ULL << 20)) {
+        (void)port_ps5_mem_back_range(base, n, 1);
+    }
     return (void *)(uintptr_t)base;
 }
 
@@ -2386,6 +2434,14 @@ void *GetProcAddress(HMODULE m, LPCSTR name) {
             }
         }
         if (vk_icdGetInstanceProcAddr) {
+            extern void *port_vk_get_cached_instance(void) __attribute__((weak));
+            void *inst = port_vk_get_cached_instance ? port_vk_get_cached_instance() : NULL;
+            if (inst) {
+                void *p = vk_icdGetInstanceProcAddr(inst, name);
+                if (p) {
+                    return p;
+                }
+            }
             return vk_icdGetInstanceProcAddr(NULL, name);
         }
     }

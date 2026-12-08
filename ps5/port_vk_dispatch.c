@@ -14,6 +14,10 @@ extern void port_fg_bridge_note_frame(uint64_t frame_count) __attribute__((weak)
 extern int port_ps5_mem_back_import(uint64_t addr, uint64_t n) __attribute__((weak));
 
 static VkInstance g_port_vk_instance = VK_NULL_HANDLE;
+
+void *port_vk_get_cached_instance(void) {
+    return (void *)__atomic_load_n(&g_port_vk_instance, __ATOMIC_ACQUIRE);
+}
 static VkDevice g_port_vk_device = VK_NULL_HANDLE;
 static PFN_vkGetDeviceProcAddr g_port_vk_get_dev_proc = NULL;
 
