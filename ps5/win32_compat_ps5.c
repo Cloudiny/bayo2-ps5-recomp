@@ -249,13 +249,79 @@ void bayo2_ps5_startup_housekeeping(void) {
     struct stat st;
     const char *env_verbose = getenv("BAYO2_VERBOSE");
     int verbose = (stat(verbose_flag, &st) == 0) || (env_verbose && env_verbose[0] == '1');
-    if (!verbose) {
+    if (verbose) {
+        char log_dir[320];
+        char log_path[384];
+        snprintf(log_dir, sizeof(log_dir), "%s/logs", root);
+        (void)mkdir(log_dir, 0777);
+        snprintf(log_path, sizeof(log_path), "%s/logs/bayo2_boot.log", root);
+        int lfd = open(log_path, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0666);
+        if (lfd >= 0) {
+            (void)dup2(lfd, STDOUT_FILENO);
+            (void)dup2(lfd, STDERR_FILENO);
+            if (lfd != STDOUT_FILENO && lfd != STDERR_FILENO) {
+                close(lfd);
+            }
+            setvbuf(stdout, NULL, _IOLBF, 0);
+        }
+    } else {
         int devnull = open("/dev/null", O_WRONLY | O_CLOEXEC);
         if (devnull >= 0) {
             (void)dup2(devnull, STDERR_FILENO);
             if (devnull != STDERR_FILENO) {
                 close(devnull);
             }
+        }
+    }
+
+    /* Wire B2recomp runtime environment variables & working directory for PS5. */
+    char buf[512];
+    if (!getenv("SSBU_ROMFS")) {
+        if (stat("/app0/romfs", &st) == 0 && S_ISDIR(st.st_mode)) {
+            setenv("SSBU_ROMFS", "/app0/romfs", 0);
+        } else {
+            snprintf(buf, sizeof(buf), "%s/game/romfs", root);
+            setenv("SSBU_ROMFS", buf, 0);
+        }
+    }
+    if (!getenv("SSBU_USERDATA")) {
+        snprintf(buf, sizeof(buf), "%s/saves", root);
+        (void)mkdir(buf, 0777);
+        setenv("SSBU_USERDATA", buf, 0);
+    }
+    if (!getenv("SSBU_MODS")) {
+        snprintf(buf, sizeof(buf), "%s/mods", root);
+        setenv("SSBU_MODS", buf, 0);
+    }
+    if (!getenv("SSBU_TRACE")) {
+        snprintf(buf, sizeof(buf), "%s/logs", root);
+        (void)mkdir(buf, 0777);
+        snprintf(buf, sizeof(buf), "%s/logs/boot_trace.txt", root);
+        setenv("SSBU_TRACE", buf, 0);
+    }
+    if (!getenv("SSBU_VK_PRESENT")) {
+        setenv("SSBU_VK_PRESENT", "fifo", 0);
+    }
+    if (!getenv("MESA_SHADER_CACHE_DIR")) {
+        snprintf(buf, sizeof(buf), "%s/mesa-cache", root);
+        (void)mkdir(buf, 0777);
+        setenv("MESA_SHADER_CACHE_DIR", buf, 0);
+    }
+
+    /* Locate main.elf + sdk.elf directory so boot.c default argv[1]="main.elf" resolves. */
+    const char *exefs_candidates[3] = {
+        "/app0/exefs",
+        "/app0",
+        NULL,
+    };
+    char data_exefs[512];
+    snprintf(data_exefs, sizeof(data_exefs), "%s/game/exefs", root);
+    exefs_candidates[2] = data_exefs;
+    for (int i = 0; i < 3; ++i) {
+        snprintf(buf, sizeof(buf), "%s/main.elf", exefs_candidates[i]);
+        if (stat(buf, &st) == 0) {
+            (void)chdir(exefs_candidates[i]);
+            break;
         }
     }
 }
