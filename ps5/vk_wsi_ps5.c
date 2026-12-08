@@ -24,6 +24,7 @@
 extern PFN_vkVoidFunction vk_icdGetInstanceProcAddr(VkInstance instance, const char *pName)
     __attribute__((weak));
 extern void port_ps5_klog(const char *msg) __attribute__((weak));
+extern int32_t sceSystemServiceHideSplashScreen(void) __attribute__((weak));
 
 enum {
     BAYO2_PS5_DEFAULT_W = 2560u,
@@ -382,6 +383,9 @@ int bayo2_ps5_wsi_create_surface(
         g_display_h = best->parameters.visibleRegion.height;
         g_display_hz = bayo2_ps5_wsi_round_refresh_hz(best->parameters.refreshRate);
         *surface_out = surf;
+        if (sceSystemServiceHideSplashScreen != NULL) {
+            (void)sceSystemServiceHideSplashScreen();
+        }
         if (port_ps5_klog != NULL) {
             char msg[160];
             snprintf(msg, sizeof(msg),

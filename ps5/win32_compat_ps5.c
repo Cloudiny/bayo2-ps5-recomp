@@ -61,6 +61,7 @@ _Static_assert(sizeof(WCHAR) == 2, "PS5 ABI requires 16-bit WCHAR");
 /* ---- PS5 libkernel / SystemService / UserService externs ---- */
 extern int32_t sceKernelUsleep(uint32_t microseconds);
 extern int32_t sceSystemServiceLoadExec(const char *path, const char *const *argv);
+extern int32_t sceSystemServiceHideSplashScreen(void);
 extern int32_t scePthreadSetprio(pthread_t thread, int prio);
 extern int32_t sceUserServiceInitialize(const void *params) __attribute__((weak));
 extern int32_t sceUserServiceGetInitialUser(int32_t *user_id) __attribute__((weak));
@@ -256,6 +257,9 @@ void bayo2_ps5_startup_housekeeping(void) {
     if (!__atomic_compare_exchange_n(&g_housekeeping_done, &expected, 1, 0, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE)) {
         return;
     }
+    /* Dismiss PS5 Shell pic0.dds splash overlay so HDMI Vulkan output is visible
+     * and the Control Center transitions out of the launching/splash state. */
+    (void)sceSystemServiceHideSplashScreen();
     const char *root = port_ps5_data_root();
     char exit_flag[320];
     char verbose_flag[320];
