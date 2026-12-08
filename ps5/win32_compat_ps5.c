@@ -335,6 +335,23 @@ void bayo2_ps5_startup_housekeeping(void) {
     if (!getenv("SSBU_VK_GPL")) {
         setenv("SSBU_VK_GPL", "0", 0);
     }
+    if (!getenv("SSBU_VK_WATCHDOG")) {
+        setenv("SSBU_VK_WATCHDOG", "0", 0);
+    }
+    if (!getenv("SSBU_VK_FLASHLOG")) {
+        setenv("SSBU_VK_FLASHLOG", "0", 0);
+    }
+    if (!getenv("SSBU_FONTS")) {
+        if (stat("/app0/sysdata/fonts", &st) == 0 && S_ISDIR(st.st_mode)) {
+            setenv("SSBU_FONTS", "/app0/sysdata/fonts", 0);
+        } else {
+            snprintf(buf, sizeof(buf), "%s/sysdata", root);
+            (void)mkdir(buf, 0777);
+            snprintf(buf, sizeof(buf), "%s/sysdata/fonts", root);
+            (void)mkdir(buf, 0777);
+            setenv("SSBU_FONTS", buf, 0);
+        }
+    }
     if (!getenv("MESA_SHADER_CACHE_DIR")) {
         snprintf(buf, sizeof(buf), "%s/mesa-cache", root);
         (void)mkdir(buf, 0777);
