@@ -539,6 +539,29 @@ def _build_full_upload_plan(
         marker_file.write_text(f"{data_root}\n", encoding="utf-8", newline="\n")
     plan.append((marker_file, _assert_writable_remote(f"{title_root}/{DATA_ROOT_MARKER_NAME}")))
 
+    for app0_extra in ("main.elf", "sdk.elf", "main.npdm"):
+        extra_path = title_dir / app0_extra
+        if extra_path.is_file():
+            plan.append((extra_path, _assert_writable_remote(f"{title_root}/{app0_extra}")))
+
+    staged_sysdata = title_dir / "sysdata"
+    if staged_sysdata.is_dir():
+        extra_dirs, sysdata_uploads = _collect_tree_uploads(
+            staged_sysdata,
+            f"{data_root}/sysdata",
+        )
+        dirs.extend(extra_dirs)
+        plan.extend(sysdata_uploads)
+
+    staged_mods = title_dir / "mods"
+    if staged_mods.is_dir():
+        extra_dirs, mods_uploads = _collect_tree_uploads(
+            staged_mods,
+            f"{data_root}/mods",
+        )
+        dirs.extend(extra_dirs)
+        plan.extend(mods_uploads)
+
     has_dds_covers = (title_dir / "sce_sys" / "pic0.dds").is_file() and (
         title_dir / "sce_sys" / "pic1.dds"
     ).is_file()

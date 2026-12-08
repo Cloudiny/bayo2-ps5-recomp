@@ -36,12 +36,12 @@ ARTWORK_SPECS: dict[str, tuple[int, int]] = {
 }
 
 # Deep obsidian / gold / emerald template palette (RGBA).
-PALETTE_BG_TOP = (11, 18, 16, 255)      # #0B1210
-PALETTE_BG_BOTTOM = (19, 32, 27, 255)   # #13201B
-PALETTE_GOLD = (245, 183, 0, 255)       # #F5B700
-PALETTE_AMBER = (217, 119, 6, 255)      # #D97706
-PALETTE_EMERALD = (46, 230, 166, 255)   # #2EE6A6
-PALETTE_CREAM = (244, 240, 224, 255)    # #F4F0E0
+PALETTE_BG_TOP = (5, 14, 34, 255)        # #050E22 (Deep Cosmic Sapphire)
+PALETTE_BG_BOTTOM = (13, 37, 84, 255)    # #0D2554 (Bayonetta 2 Sapphire)
+PALETTE_GOLD = (245, 197, 66, 255)       # #F5C542 (Moonlit Gold)
+PALETTE_AMBER = (200, 148, 30, 255)      # #C8941E (Deep Moon Gold)
+PALETTE_EMERALD = (75, 168, 255, 255)    # #4BA8FF (Electric Sapphire Glow)
+PALETTE_CREAM = (238, 245, 255, 255)     # #EEF5FF (Moonlit Silver-White)
 
 
 def _png_chunk(tag: bytes, payload: bytes) -> bytes:
