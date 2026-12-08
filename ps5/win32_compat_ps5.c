@@ -348,6 +348,9 @@ void bayo2_ps5_startup_housekeeping(void) {
     if (!getenv("SSBU_VK_FLASHLOG")) {
         setenv("SSBU_VK_FLASHLOG", "0", 0);
     }
+    if (!getenv("SSBU_VK_MISSING")) {
+        setenv("SSBU_VK_MISSING", "warn", 0);
+    }
     if (!getenv("SSBU_VOLUME")) {
         setenv("SSBU_VOLUME", "100", 0);
     }
@@ -1063,6 +1066,33 @@ BOOL CloseHandle(HANDLE h) {
 }
 
 void ExitProcess(UINT code) {
+    {
+        const char *root = port_ps5_data_root();
+        char cpath[384];
+        snprintf(cpath, sizeof(cpath), "%s/logs/bayo2_crash.log", root);
+        int cfd = open(cpath, O_WRONLY | O_CREAT | O_APPEND | O_CLOEXEC, 0666);
+        if (cfd >= 0) {
+            char msg[512];
+            uintptr_t ra0 = (uintptr_t)__builtin_return_address(0);
+            uintptr_t *fp = (uintptr_t *)__builtin_frame_address(0);
+            unsigned long long off0 = ra0 >= 0x400000u ? (unsigned long long)(ra0 - 0x400000u) : (unsigned long long)ra0;
+            int n = snprintf(msg, sizeof(msg), "[bayo2-ps5] ExitProcess(code=%u) ra0=0x%llx pie_off0=0x%llx",
+                             (unsigned)code, (unsigned long long)ra0, off0);
+            for (int depth = 1; depth <= 6 && fp && ((uintptr_t)fp > 0x10000u) && (((uintptr_t)fp & 7u) == 0u); ++depth) {
+                uintptr_t next_fp = fp[0];
+                uintptr_t ra = fp[1];
+                if (!ra || next_fp <= (uintptr_t)fp || next_fp - (uintptr_t)fp > (16u << 20)) break;
+                unsigned long long off = ra >= 0x400000u ? (unsigned long long)(ra - 0x400000u) : (unsigned long long)ra;
+                n += snprintf(msg + n, sizeof(msg) - (size_t)n, " f%d=0x%llx", depth, off);
+                fp = (uintptr_t *)next_fp;
+            }
+            if (n > 0 && n < (int)sizeof(msg) - 1) {
+                msg[n++] = '\n';
+                (void)write(cfd, msg, (size_t)n);
+            }
+            close(cfd);
+        }
+    }
     fflush(NULL);
     if (code == 0) {
         (void)sceSystemServiceLoadExec("exit", NULL);
@@ -1723,6 +1753,27 @@ static void ps5_fault_signal_handler(int sig, siginfo_t *si, void *uctx) {
         if (vh && vh(&ep) == EXCEPTION_CONTINUE_EXECUTION) {
             win_context_to_uctx(&ctx, uc);
             return;
+        }
+    }
+    {
+        const char *root = port_ps5_data_root();
+        char cpath[384];
+        snprintf(cpath, sizeof(cpath), "%s/logs/bayo2_crash.log", root);
+        int cfd = open(cpath, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0666);
+        if (cfd >= 0) {
+            char hdr[256];
+            unsigned long long pie_off = (unsigned long long)rip >= 0x400000ULL ? ((unsigned long long)rip - 0x400000ULL) : (unsigned long long)rip;
+            int n = snprintf(hdr, sizeof(hdr),
+                             "[bayo2-ps5] CRASH sig=%d addr=0x%llx rip=0x%llx pie_off=0x%llx err=0x%llx\n",
+                             sig, (unsigned long long)fault_addr, (unsigned long long)rip, pie_off, (unsigned long long)mc_err);
+            if (n > 0) (void)write(cfd, hdr, (size_t)n);
+            (void)dup2(cfd, STDOUT_FILENO);
+            (void)dup2(cfd, STDERR_FILENO);
+            if (cfd != STDOUT_FILENO && cfd != STDERR_FILENO) close(cfd);
+            (void)freopen(cpath, "a", stdout);
+            (void)freopen(cpath, "a", stderr);
+            setvbuf(stdout, NULL, _IONBF, 0);
+            setvbuf(stderr, NULL, _IONBF, 0);
         }
     }
     LPTOP_LEVEL_EXCEPTION_FILTER top = __atomic_load_n(&g_top_filter, __ATOMIC_ACQUIRE);
