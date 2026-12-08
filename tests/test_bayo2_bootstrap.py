@@ -19,7 +19,10 @@ def test_port_config_fields() -> None:
     assert cfg["flexible_memory_bytes"] == 1073741824
     assert cfg["default_res"] == "2560x1440"
     assert cfg["default_fps_cap"] == 60
-    assert cfg["supports_framegen"] is True
+    assert cfg["supports_framegen"] is False
+    assert cfg["gamebanana_game_id"] == 6745
+    assert cfg["default_ps_prompts_mod"]["mod_id"] == 360121
+    assert cfg["default_ps_prompts_mod"]["file_id"] == 872919
     assert cfg["github_repo"] == "Cloudiny/bayo2-ps5-recomp"
     assert cfg["github_url"] == "https://github.com/Cloudiny/bayo2-ps5-recomp"
 

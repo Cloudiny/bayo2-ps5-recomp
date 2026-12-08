@@ -96,6 +96,9 @@ void bayo2_ps5_audio_pause_hook(int paused) {
 }
 
 static int read_hud_volume_pct(void) {
+    if (atomic_load_explicit(&g_hud_audio_paused, memory_order_acquire) != 0) {
+        return 0;
+    }
     if (bayo2_ps5_hud_audio_volume_pct == NULL) {
         return 100;
     }
@@ -339,8 +342,7 @@ static void *waveout_thread_main(void *arg) {
         }
 
         const int is_paused =
-            atomic_load_explicit(&w->paused, memory_order_acquire) ||
-            atomic_load_explicit(&g_hud_audio_paused, memory_order_acquire);
+            atomic_load_explicit(&w->paused, memory_order_acquire);
         uint32_t got = 0u;
         if (!is_paused) {
             pump_headers_to_ring(w);

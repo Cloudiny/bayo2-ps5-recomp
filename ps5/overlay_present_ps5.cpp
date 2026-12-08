@@ -493,13 +493,16 @@ VkResult bayo2_ps5_overlay_present(VkQueue queue, const VkPresentInfoKHR *pPrese
             if (pos == 1) { /* TL */
                 x = margin;
                 y = margin;
-            } else if (pos == 3) { /* BL */
+            } else if (pos == 2) { /* TC (Top Center) */
+                x = (static_cast<int32_t>(g_ov.sc_ext.width) - bw) / 2;
+                y = margin;
+            } else if (pos == 4) { /* BL */
                 x = margin;
                 y = static_cast<int32_t>(g_ov.sc_ext.height) - bh - margin;
-            } else if (pos == 4) { /* BR */
+            } else if (pos == 5) { /* BR */
                 x = static_cast<int32_t>(g_ov.sc_ext.width) - bw - margin;
                 y = static_cast<int32_t>(g_ov.sc_ext.height) - bh - margin;
-            } else { /* TR (default = 2) */
+            } else { /* TR (default = 3) */
                 x = static_cast<int32_t>(g_ov.sc_ext.width) - bw - margin;
                 y = margin;
             }
@@ -515,8 +518,8 @@ VkResult bayo2_ps5_overlay_present(VkQueue queue, const VkPresentInfoKHR *pPrese
         record_upload_locked(cb, 1, toast_rgba, tw, th, tver);
         int32_t bw = static_cast<int32_t>(static_cast<float>(tw) * ui_scale + 0.5f);
         int32_t bh = static_cast<int32_t>(static_cast<float>(th) * ui_scale + 0.5f);
-        int32_t x = (static_cast<int32_t>(g_ov.sc_ext.width) - bw) / 2;
-        int32_t y = static_cast<int32_t>(g_ov.sc_ext.height) - bh - margin * 2;
+        int32_t x = static_cast<int32_t>(g_ov.sc_ext.width) - bw - margin;
+        int32_t y = static_cast<int32_t>(g_ov.sc_ext.height) - bh - margin;
         if (bayo2_ps5_panel_alpha_blend_slot(g_ov.dev, cb, dst_img, g_ov.sc_fmt, g_ov.sc_ext,
                                              g_ov.tex[1].img, VK_FORMAT_R8G8B8A8_UNORM, tw, th,
                                              x, y, bw, bh, 1)) {

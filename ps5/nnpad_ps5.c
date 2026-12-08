@@ -98,6 +98,7 @@ extern void menu_perf_cycle(void) __attribute__((weak));
 extern int menu_is_open(void) __attribute__((weak));
 extern int bayo2_ps5_hud_process_pad(uint32_t buttons, uint64_t now_ns) __attribute__((weak));
 extern int bayo2_ps5_hud_swap_confirm(void) __attribute__((weak));
+extern int bayo2_ps5_consume_native_pause(void) __attribute__((weak));
 extern void port_ps5_klog(const char *msg) __attribute__((weak));
 
 enum {
@@ -122,8 +123,8 @@ enum {
     SCE_PAD_BTN_SQUARE   = 0x00008000u,
     SCE_PAD_BTN_TOUCHPAD = 0x00100000u,
 
-    /* L1 + R1 + Options menu chord and L3 + R3 HUD toggle chord */
-    BAYO2_MENU_CHORD_MASK = SCE_PAD_BTN_L1 | SCE_PAD_BTN_R1 | SCE_PAD_BTN_OPTIONS,
+    /* Touchpad + Options menu chord and L3 + R3 HUD toggle chord */
+    BAYO2_MENU_CHORD_MASK = SCE_PAD_BTN_TOUCHPAD | SCE_PAD_BTN_OPTIONS,
     BAYO2_HUD_CHORD_MASK  = SCE_PAD_BTN_L3 | SCE_PAD_BTN_R3,
 
     BAYO2_PRO_A       = 0,
@@ -403,17 +404,26 @@ static void build_pad_state_locked(Bayo2PadSlot *slot, uint64_t now_ns, NnPadSta
     uint32_t raw_buttons = slot->state.buttons;
     process_chords_locked(slot, now_ns, &raw_buttons);
 
+    static uint64_t g_auto_pause_until_ns = 0u;
+    if (slot->slot_player == 0 && bayo2_ps5_consume_native_pause != NULL &&
+        bayo2_ps5_consume_native_pause() != 0) {
+        g_auto_pause_until_ns = now_ns + (100ULL * BAYO2_NS_PER_MS);
+    }
+
     if (menu_is_open != NULL && menu_is_open()) {
         if (slot->slot_player == 0 && bayo2_ps5_hud_process_pad != NULL) {
             (void)bayo2_ps5_hud_process_pad(raw_buttons, now_ns);
         }
         raw_buttons = 0u;
-        out->buttons = 0u;
+        out->buttons = (slot->slot_player == 0 && now_ns < g_auto_pause_until_ns)
+                           ? (1ULL << BAYO2_PRO_PLUS)
+                           : 0u;
         out->lx = 0;
         out->ly = 0;
         out->rx = 0;
         out->ry = 0;
     } else {
+        g_auto_pause_until_ns = 0u;
         const int swap_confirm = (bayo2_ps5_hud_swap_confirm != NULL) ? (bayo2_ps5_hud_swap_confirm() != 0) : 0;
         out->buttons = map_dualsense_buttons(raw_buttons, slot->state.l2, slot->state.r2, swap_confirm);
         normalize_stick(slot->state.lx, slot->state.ly, &out->lx, &out->ly);

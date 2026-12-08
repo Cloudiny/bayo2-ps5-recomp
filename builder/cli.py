@@ -20,6 +20,7 @@ from builder import (
     DATA_SLUG,
     DEFAULT_FPS_CAP,
     DEFAULT_HUD_POS,
+    DEFAULT_PS_PROMPTS_MOD,
     DEFAULT_RES,
     ENV_PREFIX,
     INI_NAME,
@@ -48,6 +49,7 @@ from builder.ftp_deploy import (
     storage_paths,
 )
 from builder.game_source import resolve_game_source
+from builder.gamebanana import ensure_default_ps_prompts_mod
 
 UPSTREAM_ROOT = PROJECT_ROOT.parent / UPSTREAM_REPO_NAME
 SDK_DIR = PROJECT_ROOT / "third_party" / "ps5-sdk"
@@ -503,43 +505,77 @@ def run_build_pipeline(
         )
 
     norm_storage = normalize_storage_root(storage_root)
-    build_script = PROJECT_ROOT / "scripts" / "build_port_ps5.py"
+    _, remote_data_root = storage_paths(norm_storage)
+    exefs_dir = effective_game_dir / "exefs"
+    romfs_dir = effective_game_dir / "romfs"
+    if not exefs_dir.is_dir():
+        exefs_dir = effective_game_dir
+    if not romfs_dir.is_dir():
+        romfs_dir = effective_game_dir
+
+    build_script = PROJECT_ROOT / "scripts" / "build_bayo2_ps5.py"
     build_cmd = [
         sys.executable,
         str(build_script),
-        "--game-dir",
-        str(effective_game_dir),
-        "--mode",
-        "vulkan",
-        "--pack-romfs",
-        "--storage",
-        norm_storage,
-        "--out-dir",
+        "--exefs",
+        str(exefs_dir),
+        "--romfs",
+        str(romfs_dir),
+        "--out",
         str(title_dir),
+        "--sdk-dir",
+        str(sdk_dir),
     ]
     if jobs:
         build_cmd.extend(["--jobs", str(jobs)])
     _run_logged(build_cmd, cwd=sub_cwd, env=env, log_cb=log_cb)
 
+    # Stage runtime ELF/NPDM payloads and open-source fallback font into title_dir
+    work_root = title_dir / ".work"
+    for elf_name in ("main.elf", "sdk.elf"):
+        for cand in (work_root / elf_name, work_root / "upstream_work" / "runtime" / elf_name):
+            if cand.is_file():
+                dst = title_dir / elf_name
+                if not dst.is_file() or dst.stat().st_size != cand.stat().st_size:
+                    shutil.copy2(cand, dst)
+                break
+    npdm_src = exefs_dir / "main.npdm"
+    if npdm_src.is_file():
+        shutil.copy2(npdm_src, title_dir / "main.npdm")
+    font_dst = title_dir / "sysdata" / "fonts" / "nintendo_udsg-r_std_003.ttf"
+    if not font_dst.is_file():
+        for font_cand in (
+            Path("/usr/share/fonts/noto/NotoSans-Regular.ttf"),
+            Path("/usr/share/fonts/truetype/noto/NotoSans-Regular.ttf"),
+            Path("/usr/share/fonts/TTF/DejaVuSans.ttf"),
+            Path("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"),
+        ):
+            if font_cand.is_file():
+                font_dst.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(font_cand, font_dst)
+                break
+
     xlate_id_hex: str | None = None
-    packed_romfs_dir = title_dir / "game" / "romfs"
-    staged_exefs_dir = title_dir / "game" / "exefs"
-    if include_shaders and (packed_romfs_dir / "romfs.bin").is_file() and (packed_romfs_dir / "index.json").is_file():
-        xlate_dir = XLATE_BIN.parent if XLATE_BIN.is_file() else (sub_cwd / "build" / "xlate")
-        _log(f"Preparing offline PS5 shader cache in {resolved_shaders_dir}...")
+    if include_shaders and romfs_dir.is_dir():
+        _log(f"Preparing offline Bayonetta 2 SPIR-V shader cache in {resolved_shaders_dir}...")
         shader_cmd = [
             sys.executable,
-            str(PROJECT_ROOT / "scripts" / "prepare_ps5_shaders.py"),
-            "--prepare-ps5-romfs",
-            str(packed_romfs_dir),
-            "--xlate-dir",
-            str(xlate_dir),
-            "--out-dir",
+            str(PROJECT_ROOT / "scripts" / "prepare_bayo2_shaders.py"),
+            "--romfs",
+            str(romfs_dir),
+            "--exefs",
+            str(exefs_dir),
+            "--out",
             str(resolved_shaders_dir),
         ]
-        if staged_exefs_dir.is_dir():
-            shader_cmd.extend(["--exefs", str(staged_exefs_dir)])
         _run_logged(shader_cmd, cwd=sub_cwd, env=env, log_cb=log_cb)
+        pack_src = resolved_shaders_dir / "shader-cache.pack"
+        pack_dst = title_dir / "shader-cache" / "shader-cache.pack"
+        if pack_src.is_file() and pack_src.resolve() != pack_dst.resolve():
+            pack_dst.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(pack_src, pack_dst)
+
+    (title_dir / DATA_ROOT_MARKER_NAME).write_text(f"{remote_data_root}\n", encoding="utf-8", newline="\n")
 
     for id_cand in (
         resolved_shaders_dir / f"{XLATE_BIN_NAME}.id",
@@ -578,19 +614,12 @@ def run_build_pipeline(
     generate_port_artwork(title_dir / "sce_sys", options=artwork_options)
     generate_ps5_home_dds(title_dir / "sce_sys", options=artwork_options)
 
-    prompts_script = PROJECT_ROOT / "scripts" / "ps_prompts.py"
-    if include_prompts and prompts_script.is_file():
-        prompts_cmd = [
-            sys.executable,
-            str(prompts_script),
-            "--romfs-dir",
-            str(effective_game_dir),
-            "--out-dir",
-            str(resolved_prompts_dir),
-            "--layout",
-            prompts_layout,
-        ]
-        _run_logged(prompts_cmd, cwd=sub_cwd, env=env, log_cb=log_cb)
+    if include_prompts and DEFAULT_PS_PROMPTS_MOD is not None:
+        ensure_default_ps_prompts_mod(
+            title_dir / "mods",
+            spec=DEFAULT_PS_PROMPTS_MOD,
+            progress_cb=lambda _pct, msg: _log(msg),
+        )
 
     eboot_path = title_dir / "eboot.bin"
     if build_ffpkg_out is not None:

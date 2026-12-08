@@ -8,11 +8,11 @@
   "upstream_repo": "upstream",
   "github_repo": "Cloudiny/bayo2-ps5-recomp",
   "github_url": "https://github.com/Cloudiny/bayo2-ps5-recomp",
-  "gamebanana_game_id": 0,
+  "gamebanana_game_id": 6745,
   "default_res": "2560x1440",
   "default_fps_cap": 60,
   "default_hud_pos": "top_right",
-  "supports_framegen": true,
+  "supports_framegen": false,
   "data_slug": "bayo2-ps5",
   "ini_name": "bayo2.ini",
   "runtime_lib": "libbayo2rt_ps5.a",
@@ -21,5 +21,14 @@
   "c_prefix": "bayo2",
   "scenario": "monolithic_platform",
   "code_base": "0x40000000",
-  "flexible_memory_bytes": 1073741824
+  "flexible_memory_bytes": 1073741824,
+  "default_ps_prompts_mod": {
+    "mod_id": 360121,
+    "file_id": 872919,
+    "filename": "bayo2_switch_ds4.7z",
+    "download_url": "https://gamebanana.com/dl/872919",
+    "md5": "54d49fd082b6e651c2a1acaa271f8766",
+    "mod_name": "Bayo2_DS4_Prompts",
+    "author": "Timo654"
+  }
 }

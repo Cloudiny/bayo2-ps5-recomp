@@ -40,7 +40,7 @@ std::atomic<int> g_bayo2_ps5_swap_confirm{0};   /* 0: Circle=A (NX), 1: Cross=A 
 std::atomic<float> g_bayo2_ps5_render_scale{2.00f}; /* Default 2560x1440 (2.0x over 720p) */
 std::atomic<int> g_bayo2_ps5_fps_cap{60};        /* 60 = default, 30 = locked 30 FPS */
 std::atomic<int> g_bayo2_ps5_framegen_mode{0};   /* 0 = OFF (default), 1 = 2X RDNA2 */
-std::atomic<int> g_bayo2_ps5_hud_pos{2};         /* 0=OFF, 1=TL, 2=TR (default), 3=BL, 4=BR */
+std::atomic<int> g_bayo2_ps5_hud_pos{3};         /* 0=OFF, 1=TL, 2=TC, 3=TR (default), 4=BL, 5=BR */
 std::atomic<int> g_bayo2_ps5_request_native_pause{0};
 
 /* PS5 ScePad button masks */
@@ -51,12 +51,11 @@ constexpr uint32_t kBtnUp = 0x00000010u;
 constexpr uint32_t kBtnRight = 0x00000020u;
 constexpr uint32_t kBtnDown = 0x00000040u;
 constexpr uint32_t kBtnLeft = 0x00000080u;
-constexpr uint32_t kBtnL1 = 0x00000400u;
-constexpr uint32_t kBtnR1 = 0x00000800u;
 constexpr uint32_t kBtnCircle = 0x00002000u;
 constexpr uint32_t kBtnCross = 0x00004000u;
+constexpr uint32_t kBtnTouchPad = 0x00100000u;
 
-/* Bayonetta 2 Sapphire Blue, Moonlit Gold & Silver palette (RGBA8) */
+/* BAYO2 Sapphire Blue, Moonlit Gold & Silver palette (RGBA8) */
 struct Rgba {
     uint8_t r, g, b, a;
 };
@@ -488,7 +487,8 @@ bool g_menu_open = false;
 bool g_hud_enabled = true;
 bool g_ini_synced = false;
 int g_selected_row = 0;
-constexpr int kMenuRows = 9;
+int g_last_active_hud_pos = 3; /* Default TR when toggled back ON via L3+R3 */
+constexpr int kMenuRows = 8;
 
 const int kVolSteps[] = {100, 75, 50, 25, 0};
 int g_vol_idx = 0;
@@ -508,13 +508,13 @@ constexpr int kResCount = 3;
 int g_res_idx = 1;      /* Default 2560x1440 (1440P) */
 int g_boot_res_idx = 1; /* Resolution active at boot for RESTART badge */
 
-/* 5-position FPS HUD: OFF / TL / TR (default) / BL / BR */
-constexpr int kHudPosCount = 5;
+/* 6-position FPS HUD: OFF / TL / TC / TR (default) / BL / BR */
+constexpr int kHudPosCount = 6;
 constexpr const char *kHudPosKeys[kHudPosCount] = {
-    "off", "top_left", "top_right", "bottom_left", "bottom_right",
+    "off", "top_left", "top_center", "top_right", "bottom_left", "bottom_right",
 };
 constexpr const char *kHudPosLabels[kHudPosCount] = {
-    "OFF", "TL", "TR", "BL", "BR",
+    "OFF", "TL", "TC", "TR", "BL", "BR",
 };
 
 struct LangOpt {
@@ -537,7 +537,7 @@ int g_lang_idx = 0; /* default EN-US */
 constexpr uint32_t kHudW = 440;
 constexpr uint32_t kHudH = 44;
 constexpr uint32_t kMenuW = 680;
-constexpr uint32_t kMenuH = 674;
+constexpr uint32_t kMenuH = 626;
 constexpr size_t kMaxPanelBytes = static_cast<size_t>(kMenuW) * kMenuH * 4u;
 static_assert(static_cast<size_t>(kHudW) * kHudH * 4u <= kMaxPanelBytes, "HUD fits inside panel cap");
 
@@ -553,7 +553,6 @@ uint32_t g_pub_h = 0;
 
 int g_fps_mode_idx = 0; /* 0 = 60 FPS (default), 1 = 30 FPS */
 constexpr const char *kFpsModeLabels[2] = {"60 FPS", "30 FPS"};
-constexpr const char *kFrameGenLabels[2] = {"OFF", "2X RDNA2"};
 int g_framegen_idx = 0; /* 0 = OFF (default frame_gen = 0) */
 
 uint64_t g_fps_last_tsc = 0;
@@ -597,7 +596,7 @@ void load_ps5_ini_once_locked() {
                 if (!en) {
                     g_bayo2_ps5_hud_pos.store(0, std::memory_order_release);
                 } else if (g_bayo2_ps5_hud_pos.load(std::memory_order_relaxed) == 0) {
-                    g_bayo2_ps5_hud_pos.store(2, std::memory_order_release);
+                    g_bayo2_ps5_hud_pos.store(g_last_active_hud_pos, std::memory_order_release);
                 }
             } else if (std::strcmp(key, "fps_hud_pos") == 0) {
                 if (std::strcmp(val, "off") == 0 || std::strcmp(val, "OFF") == 0) {
@@ -606,19 +605,28 @@ void load_ps5_ini_once_locked() {
                 } else if (std::strcmp(val, "top_left") == 0 || std::strcmp(val, "tl") == 0 ||
                            std::strcmp(val, "TL") == 0) {
                     g_hud_enabled = true;
+                    g_last_active_hud_pos = 1;
                     g_bayo2_ps5_hud_pos.store(1, std::memory_order_release);
+                } else if (std::strcmp(val, "top_center") == 0 || std::strcmp(val, "tc") == 0 ||
+                           std::strcmp(val, "TC") == 0) {
+                    g_hud_enabled = true;
+                    g_last_active_hud_pos = 2;
+                    g_bayo2_ps5_hud_pos.store(2, std::memory_order_release);
                 } else if (std::strcmp(val, "top_right") == 0 || std::strcmp(val, "tr") == 0 ||
                            std::strcmp(val, "TR") == 0) {
                     g_hud_enabled = true;
-                    g_bayo2_ps5_hud_pos.store(2, std::memory_order_release);
+                    g_last_active_hud_pos = 3;
+                    g_bayo2_ps5_hud_pos.store(3, std::memory_order_release);
                 } else if (std::strcmp(val, "bottom_left") == 0 || std::strcmp(val, "bl") == 0 ||
                            std::strcmp(val, "BL") == 0) {
                     g_hud_enabled = true;
-                    g_bayo2_ps5_hud_pos.store(3, std::memory_order_release);
+                    g_last_active_hud_pos = 4;
+                    g_bayo2_ps5_hud_pos.store(4, std::memory_order_release);
                 } else if (std::strcmp(val, "bottom_right") == 0 || std::strcmp(val, "br") == 0 ||
                            std::strcmp(val, "BR") == 0) {
                     g_hud_enabled = true;
-                    g_bayo2_ps5_hud_pos.store(4, std::memory_order_release);
+                    g_last_active_hud_pos = 5;
+                    g_bayo2_ps5_hud_pos.store(5, std::memory_order_release);
                 }
             } else if (std::strcmp(key, "audio_volume") == 0) {
                 int v = std::atoi(val);
@@ -867,7 +875,6 @@ void render_menu_locked() {
         "AUDIO VOLUME",
         "RESOLUTION",
         "FPS MODE",
-        "FRAMEGEN 2X",
         "LANGUAGE",
         "CONFIRM BUTTON",
         "SAVE & RESUME",
@@ -877,8 +884,8 @@ void render_menu_locked() {
     for (int i = 0; i < kMenuRows; ++i) {
         const int ry = 172 + i * 48;
         const bool sel = (i == g_selected_row);
-        const bool is_exit = (i == 8);
-        const bool is_save = (i == 7);
+        const bool is_exit = (i == 7);
+        const bool is_save = (i == 6);
 
         if (sel) {
             Rgba row_l = is_exit ? Rgba{0x4b, 0x10, 0x2a, 0xd8} : Rgba{0x13, 0x3b, 0x7d, 0xdc};
@@ -962,17 +969,6 @@ void render_menu_locked() {
             draw_text(g_rgba_draw, W, H, static_cast<int>(ctrl_x + 24.0f + (184.0f - mw_t) * 0.5f), ry + 13, 2, mtxt,
                       sel ? kSilverBright : kSilverMoonlit, 1, false);
         } else if (i == 4) {
-            char fgtxt[32];
-            std::snprintf(fgtxt, sizeof(fgtxt), "< %s >", kFrameGenLabels[g_framegen_idx]);
-            const bool fg_on = (g_framegen_idx != 0);
-            draw_round_pill(g_rgba_draw, W, H, ctrl_x + 24.0f, static_cast<float>(ry + 8), 184.0f, 24.0f, 11.0f,
-                            fg_on ? Rgba{0x12, 0x4c, 0x8f, 0xe8} : Rgba{0x10, 0x27, 0x52, 0xd8},
-                            fg_on ? Rgba{0x1a, 0x78, 0xb8, 0xe8} : Rgba{0x18, 0x3b, 0x78, 0xd8},
-                            sel ? kSilverBright : (fg_on ? kCyanAura : kSapphireCore), 1.0f);
-            int fgw = measure_text(fgtxt, 2, 1);
-            draw_text(g_rgba_draw, W, H, static_cast<int>(ctrl_x + 24.0f + (184.0f - fgw) * 0.5f), ry + 13, 2, fgtxt,
-                      (sel || fg_on) ? kSilverBright : kSilverMoonlit, 1, false);
-        } else if (i == 5) {
             char ltxt[32];
             std::snprintf(ltxt, sizeof(ltxt), "< %s >", kLangOpts[g_lang_idx].label);
             draw_round_pill(g_rgba_draw, W, H, ctrl_x + 48.0f, static_cast<float>(ry + 8), 160.0f, 24.0f, 11.0f,
@@ -981,7 +977,7 @@ void render_menu_locked() {
             int lw_t = measure_text(ltxt, 2, 1);
             draw_text(g_rgba_draw, W, H, static_cast<int>(ctrl_x + 48.0f + (160.0f - lw_t) * 0.5f), ry + 13, 2, ltxt,
                       sel ? kSilverBright : kSilverMoonlit, 1, false);
-        } else if (i == 6) {
+        } else if (i == 5) {
             const bool swap = (g_bayo2_ps5_swap_confirm.load(std::memory_order_relaxed) != 0);
             const char *btxt = swap ? "CROSS (PS5)" : "CIRCLE (NX)";
             draw_round_pill(g_rgba_draw, W, H, ctrl_x + 48.0f, static_cast<float>(ry + 8), 160.0f, 24.0f, 11.0f,
@@ -990,7 +986,7 @@ void render_menu_locked() {
             int bw_t = measure_text(btxt, 2, 1);
             draw_text(g_rgba_draw, W, H, static_cast<int>(ctrl_x + 48.0f + (160.0f - bw_t) * 0.5f), ry + 13, 2, btxt,
                       sel ? kSilverBright : kSilverMoonlit, 1, false);
-        } else if (i == 7) {
+        } else if (i == 6) {
             draw_round_pill(g_rgba_draw, W, H, ctrl_x + 80.0f, static_cast<float>(ry + 8), 128.0f, 24.0f, 11.0f,
                             sel ? Rgba{0x19, 0x4f, 0x9e, 0xe8} : Rgba{0x10, 0x27, 0x52, 0xc0},
                             sel ? Rgba{0x28, 0x76, 0xc9, 0xe8} : Rgba{0x16, 0x34, 0x6b, 0xc0},
@@ -999,7 +995,7 @@ void render_menu_locked() {
             int aw = measure_text(atxt, 2, 2);
             draw_text(g_rgba_draw, W, H, static_cast<int>(ctrl_x + 80.0f + (128.0f - aw) * 0.5f), ry + 13, 2, atxt,
                       kSilverBright, 2, false);
-        } else if (i == 8) {
+        } else if (i == 7) {
             draw_round_pill(g_rgba_draw, W, H, ctrl_x + 80.0f, static_cast<float>(ry + 8), 128.0f, 24.0f, 11.0f,
                             sel ? Rgba{0x7a, 0x16, 0x3d, 0xe8} : Rgba{0x24, 0x0c, 0x1d, 0xc0},
                             sel ? Rgba{0xb8, 0x26, 0x5c, 0xe8} : Rgba{0x30, 0x10, 0x26, 0xc0},
@@ -1013,7 +1009,7 @@ void render_menu_locked() {
 
     /* 4. Footer Bar + Discreet Bottom-Right Port Signature */
     draw_filigree_divider(g_rgba_draw, W, H, 44, static_cast<int>(W) - 44, H - 62, false);
-    draw_text_f(g_rgba_draw, W, H, 48, H - 46, 1.4f, "L1+R1+OPT  D-PAD  X:SET  O:CLOSE", kSilverMoonlit, 2, true);
+    draw_text_f(g_rgba_draw, W, H, 48, H - 46, 1.4f, "TOUCHPAD+OPT  D-PAD  X:SET  O:CLOSE", kSilverMoonlit, 2, true);
 
     const char *sig = "GITHUB.COM/CLOUDINY";
     int sig_w = measure_text_f(sig, 1.4f, 2);
@@ -1099,8 +1095,8 @@ int bayo2_ps5_hud_process_pad(uint32_t buttons, uint64_t now_ns) {
     const uint32_t pressed = buttons & ~g_prev_btns;
     g_prev_btns = buttons;
 
-    const bool combo_opt = ((buttons & (kBtnL1 | kBtnR1 | kBtnOptions)) == (kBtnL1 | kBtnR1 | kBtnOptions)) &&
-                           ((pressed & (kBtnL1 | kBtnR1 | kBtnOptions)) != 0);
+    const bool combo_opt = ((buttons & (kBtnTouchPad | kBtnOptions)) == (kBtnTouchPad | kBtnOptions)) &&
+                           ((pressed & (kBtnTouchPad | kBtnOptions)) != 0);
     if (combo_opt) {
         g_menu_open = !g_menu_open;
         hud_audio_pause(g_menu_open);
@@ -1116,16 +1112,22 @@ int bayo2_ps5_hud_process_pad(uint32_t buttons, uint64_t now_ns) {
     const bool combo_l3r3 = ((buttons & (kBtnL3 | kBtnR3)) == (kBtnL3 | kBtnR3)) &&
                             ((pressed & (kBtnL3 | kBtnR3)) != 0);
     if (combo_l3r3 && !g_menu_open) {
-        const int cur_slot = g_hud_enabled
-                                 ? std::clamp(g_bayo2_ps5_hud_pos.load(std::memory_order_relaxed), 0, kHudPosCount - 1)
-                                 : 0;
-        const int next_slot = (cur_slot + 1) % kHudPosCount;
-        g_bayo2_ps5_hud_pos.store(next_slot, std::memory_order_release);
-        g_hud_enabled = (next_slot != 0);
-        save_ps5_ini_locked();
         if (g_hud_enabled) {
+            int cur_pos = g_bayo2_ps5_hud_pos.load(std::memory_order_relaxed);
+            if (cur_pos > 0 && cur_pos < kHudPosCount) {
+                g_last_active_hud_pos = cur_pos;
+            }
+            g_hud_enabled = false;
+            g_bayo2_ps5_hud_pos.store(0, std::memory_order_release);
+        } else {
+            g_hud_enabled = true;
+            int restore_pos = (g_last_active_hud_pos > 0 && g_last_active_hud_pos < kHudPosCount)
+                                  ? g_last_active_hud_pos
+                                  : 3;
+            g_bayo2_ps5_hud_pos.store(restore_pos, std::memory_order_release);
             render_hud_locked();
         }
+        save_ps5_ini_locked();
         return 1;
     }
 
@@ -1161,6 +1163,9 @@ int bayo2_ps5_hud_process_pad(uint32_t buttons, uint64_t now_ns) {
                                          ? std::clamp(g_bayo2_ps5_hud_pos.load(std::memory_order_relaxed), 0, kHudPosCount - 1)
                                          : 0;
                 const int next_slot = (cur_slot + (dir > 0 ? 1 : (kHudPosCount - 1))) % kHudPosCount;
+                if (next_slot > 0) {
+                    g_last_active_hud_pos = next_slot;
+                }
                 g_bayo2_ps5_hud_pos.store(next_slot, std::memory_order_release);
                 g_hud_enabled = (next_slot != 0);
                 dirty = true;
@@ -1182,21 +1187,16 @@ int bayo2_ps5_hud_process_pad(uint32_t buttons, uint64_t now_ns) {
                 dirty = true;
                 break;
             case 4:
-                g_framegen_idx = (g_framegen_idx + 1) % 2;
-                g_bayo2_ps5_framegen_mode.store(g_framegen_idx, std::memory_order_release);
-                dirty = true;
-                break;
-            case 5:
                 g_lang_idx = (g_lang_idx + (dir > 0 ? 1 : (kLangCount - 1))) % kLangCount;
                 dirty = true;
                 break;
-            case 6:
+            case 5:
                 g_bayo2_ps5_swap_confirm.store(
                     g_bayo2_ps5_swap_confirm.load(std::memory_order_relaxed) ? 0 : 1,
                     std::memory_order_release);
                 dirty = true;
                 break;
-            case 7:
+            case 6:
                 if (pressed & kBtnCross) {
                     save_ps5_ini_locked();
                     g_menu_open = false;
@@ -1205,7 +1205,7 @@ int bayo2_ps5_hud_process_pad(uint32_t buttons, uint64_t now_ns) {
                     return 1;
                 }
                 break;
-            case 8:
+            case 7:
                 if (pressed & kBtnCross) {
                     save_ps5_ini_locked();
                     hud_log_line("[bayo2-ps5] Exit to PS5 Home selected from Control Deck\n");
@@ -1323,15 +1323,27 @@ void menu_toggle(void) {
     }
 }
 
+int bayo2_ps5_consume_native_pause(void) {
+    return g_bayo2_ps5_request_native_pause.exchange(0, std::memory_order_acq_rel);
+}
+
 void menu_perf_cycle(void) {
     std::lock_guard<std::mutex> lk(g_ui_mtx);
     load_ps5_ini_once_locked();
-    const int cur_slot = g_hud_enabled
-                             ? std::clamp(g_bayo2_ps5_hud_pos.load(std::memory_order_relaxed), 0, kHudPosCount - 1)
-                             : 0;
-    const int next_slot = (cur_slot + 1) % kHudPosCount;
-    g_bayo2_ps5_hud_pos.store(next_slot, std::memory_order_release);
-    g_hud_enabled = (next_slot != 0);
+    if (g_hud_enabled) {
+        const int cur_pos = g_bayo2_ps5_hud_pos.load(std::memory_order_relaxed);
+        if (cur_pos > 0 && cur_pos < kHudPosCount) {
+            g_last_active_hud_pos = cur_pos;
+        }
+        g_hud_enabled = false;
+        g_bayo2_ps5_hud_pos.store(0, std::memory_order_release);
+    } else {
+        g_hud_enabled = true;
+        const int restore_pos = (g_last_active_hud_pos > 0 && g_last_active_hud_pos < kHudPosCount)
+                                    ? g_last_active_hud_pos
+                                    : 3;
+        g_bayo2_ps5_hud_pos.store(restore_pos, std::memory_order_release);
+    }
     save_ps5_ini_locked();
     if (g_menu_open) {
         render_menu_locked();

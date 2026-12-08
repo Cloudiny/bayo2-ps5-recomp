@@ -220,10 +220,10 @@ def test_hud_menu_defaults_positions_autosave_and_close_rules() -> None:
     assert '"4K"' in hud_text
     assert re.search(r"g_res_idx\s*=\s*1\b", hud_text), "Default resolution index must select 2560x1440 (1440P)"
 
-    # 5-position FPS HUD: OFF / TL / TR / BL / BR, default TR
-    for pos_label in ('"OFF"', '"TL"', '"TR"', '"BL"', '"BR"'):
-        assert pos_label in hud_text, f"Missing 5-pos FPS HUD label {pos_label}"
-    assert "top_center" not in hud_text, "Bayo2 uses 5-position HUD (OFF / TL / TR / BL / BR), not top_center"
+    # 6-position FPS HUD: OFF / TL / TC / TR / BL / BR, default TR
+    for pos_label in ('"OFF"', '"TL"', '"TC"', '"TR"', '"BL"', '"BR"'):
+        assert pos_label in hud_text, f"Missing 6-pos FPS HUD label {pos_label}"
+    assert '"top_center"' in hud_text, "Bayo2 6-position HUD must include top_center"
 
     # Auto-save bayo2.ini on every setting change
     pad_fn = _extract_brace_block(hud_text, "int bayo2_ps5_hud_process_pad(")
@@ -232,8 +232,8 @@ def test_hud_menu_defaults_positions_autosave_and_close_rules() -> None:
     assert "bayo2.ini" in save_fn
     assert "frame_gen = %d" in save_fn
 
-    # Closes on Circle or repeating L1+R1+Options, NEVER on Options alone
-    assert "(kBtnL1 | kBtnR1 | kBtnOptions)" in pad_fn
+    # Closes on Circle or repeating Touchpad+Options, NEVER on Options alone
+    assert "(kBtnTouchPad | kBtnOptions)" in pad_fn
     assert "kBtnCircle" in pad_fn
     assert re.search(r"pressed\s*&\s*kBtnCircle", pad_fn), "Circle must close the Control Deck"
     assert not re.search(r"pressed\s*&\s*kBtnOptions(?!\s*\))", pad_fn), "Options alone must never toggle/close menu"

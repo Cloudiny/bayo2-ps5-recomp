@@ -82,28 +82,28 @@ FORBIDDEN_ENCRYPTED_EXTS = (".xci", ".nsp", ".nsz", ".xcz", ".nca", ".keys")
 FORBIDDEN_KEY_FILENAMES = ("prod.keys", "title.keys")
 ASSETS_DIR = PROJECT_ROOT / "builder" / "assets"
 
-# Bayonetta 2 (PPSA99205) Sapphire Blue & Moonlit Silver palette
+# Bayonetta 2 (PPSA99205) Sapphire Blue, Moonlit Gold & Silver palette
 THEME_QSS = """
 QMainWindow, QDialog, QWidget#MainSurface {
-    background-color: #06101f;
-    color: #e8f1ff;
+    background-color: #050e22;
+    color: #eef5ff;
     font-family: "Noto Sans", "Inter", "Segoe UI", "DejaVu Sans", sans-serif;
     font-size: 13px;
 }
 QWidget#Sidebar {
-    background-color: #040b16;
-    border-right: 1px solid #1a3663;
+    background-color: #030916;
+    border-right: 1px solid #1a3a70;
 }
 QFrame#BrandHeader { background: transparent; }
 QLabel#BrandTitle {
-    color: #e8f1ff;
+    color: #eef5ff;
     font-family: "Cinzel", "Georgia", "DejaVu Serif", serif;
     font-size: 17px;
     font-weight: 800;
     letter-spacing: 1.1px;
 }
 QLabel#BrandSub {
-    color: #5cc8ff;
+    color: #f5c542;
     font-size: 11px;
     font-weight: 700;
     letter-spacing: 0.7px;
@@ -123,8 +123,8 @@ QPushButton#LangBtn {
     font-size: 12px;
 }
 QPushButton#LangBtn[active="true"] {
-    background: qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 #2585ff, stop:1 #5cc8ff);
-    color: #040b16;
+    background: qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 #1a75ff, stop:1 #f5c542);
+    color: #030916;
 }
 QPushButton#SubTab {
     background-color: #09162b;
@@ -136,13 +136,13 @@ QPushButton#SubTab {
     font-size: 12px;
 }
 QPushButton#SubTab:hover {
-    border-color: #5cc8ff;
-    color: #e8f1ff;
+    border-color: #f5c542;
+    color: #eef5ff;
 }
 QPushButton#SubTab[active="true"] {
-    background: qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 #14366b, stop:1 #0b1c36);
-    border: 1px solid #5cc8ff;
-    color: #e8f1ff;
+    background: qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 #143a75, stop:1 #0a1b38);
+    border: 1px solid #f5c542;
+    color: #ffe07d;
 }
 QPushButton#CatTab {
     background-color: #09162b;
@@ -154,13 +154,13 @@ QPushButton#CatTab {
     font-size: 11.5px;
 }
 QPushButton#CatTab:hover {
-    border-color: #5cc8ff;
-    color: #e8f1ff;
+    border-color: #4ba8ff;
+    color: #eef5ff;
 }
 QPushButton#CatTab[active="true"] {
-    background-color: #14366b;
-    border: 1px solid #5cc8ff;
-    color: #e8f1ff;
+    background-color: #143a75;
+    border: 1px solid #f5c542;
+    color: #ffe07d;
 }
 QFrame#StatusCard {
     background-color: #09162b;
@@ -168,14 +168,14 @@ QFrame#StatusCard {
     border-radius: 10px;
 }
 QLabel#Eyebrow {
-    color: #5cc8ff;
+    color: #f5c542;
     font-size: 11px;
     font-weight: 700;
     letter-spacing: 1.1px;
     text-transform: uppercase;
 }
 QLabel#PageTitle {
-    color: #e8f1ff;
+    color: #eef5ff;
     font-family: "Cinzel", "Georgia", "DejaVu Serif", serif;
     font-size: 22px;
     font-weight: 800;
@@ -185,13 +185,13 @@ QLabel#PageDesc {
     font-size: 12px;
 }
 QFrame#Card {
-    background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 #0b1c36, stop:1 #06101f);
+    background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 #0b1d3a, stop:1 #050e22);
     border: 1px solid #1e3f73;
     border-radius: 12px;
 }
 QFrame#ModalFrame {
-    background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 #0b1c36, stop:1 #06101f);
-    border: 2px solid #5cc8ff;
+    background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 #0b1d3a, stop:1 #050e22);
+    border: 2px solid #f5c542;
     border-radius: 14px;
 }
 QLabel#CardTitle {
