@@ -517,14 +517,15 @@ def run_build_pipeline(
     build_cmd = [
         sys.executable,
         str(build_script),
-        "--exefs",
-        str(exefs_dir),
-        "--romfs",
-        str(romfs_dir),
-        "--out",
+        "--game-dir",
+        str(effective_game_dir),
+        "--out-dir",
         str(title_dir),
         "--sdk-dir",
         str(sdk_dir),
+        "--storage",
+        norm_storage,
+        "--skip-shaders",
     ]
     if jobs:
         build_cmd.extend(["--jobs", str(jobs)])

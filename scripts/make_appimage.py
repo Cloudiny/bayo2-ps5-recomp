@@ -343,8 +343,12 @@ def build_appimage(
     out_path.parent.mkdir(parents=True, exist_ok=True)
     env = os.environ.copy()
     env.setdefault("ARCH", "x86_64")
-    subprocess.run([str(tool), "--no-appstream", str(appdir), str(out_path)], env=env, check=True)
-    out_path.chmod(0o755)
+    tmp_out = out_path.with_suffix(".AppImage.new")
+    if tmp_out.exists():
+        tmp_out.unlink()
+    subprocess.run([str(tool), "--no-appstream", str(appdir), str(tmp_out)], env=env, check=True)
+    tmp_out.chmod(0o755)
+    os.replace(tmp_out, out_path)
     sha_hex = _file_sha256(out_path)
     Path(f"{out_path}.sha256").write_text(f"{sha_hex}  {out_path.name}\n", encoding="utf-8")
     return out_path
