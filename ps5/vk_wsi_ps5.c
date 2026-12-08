@@ -25,6 +25,7 @@ extern PFN_vkVoidFunction vk_icdGetInstanceProcAddr(VkInstance instance, const c
     __attribute__((weak));
 extern void port_ps5_klog(const char *msg) __attribute__((weak));
 extern int32_t sceSystemServiceHideSplashScreen(void) __attribute__((weak));
+extern const char *port_ps5_data_root(void) __attribute__((weak));
 
 enum {
     BAYO2_PS5_DEFAULT_W = 2560u,
@@ -114,23 +115,96 @@ void bayo2_ps5_astc_cache_release(size_t bytes) {
     }
 }
 
+static uint32_t parse_height_str(const char *s) {
+    if (s == NULL || *s == '\0') {
+        return 0u;
+    }
+    int pw = 0;
+    int ph = 0;
+    if (sscanf(s, "%dx%d", &pw, &ph) == 2 && ph >= 720 && ph <= 4320) {
+        return (uint32_t)ph;
+    }
+    if (strstr(s, "2160") != NULL || strstr(s, "4k") != NULL || strstr(s, "4K") != NULL) {
+        return 2160u;
+    }
+    if (strstr(s, "1440") != NULL) {
+        return 1440u;
+    }
+    if (strstr(s, "1080") != NULL) {
+        return 1080u;
+    }
+    return 0u;
+}
+
+static void read_ini_display_prefs(uint32_t *out_h, int *out_120) {
+    char dyn_path[320];
+    const char *paths[3] = {NULL, "/data/bayo2-ps5/bayo2.ini", "/app0/bayo2.ini"};
+    if (port_ps5_data_root != NULL) {
+        const char *root = port_ps5_data_root();
+        if (root != NULL && *root != '\0') {
+            snprintf(dyn_path, sizeof(dyn_path), "%s/bayo2.ini", root);
+            paths[0] = dyn_path;
+        }
+    }
+    for (int i = 0; i < 3; ++i) {
+        if (paths[i] == NULL) {
+            continue;
+        }
+        FILE *f = fopen(paths[i], "r");
+        if (f == NULL) {
+            continue;
+        }
+        char line[256];
+        uint32_t found_h = 0u;
+        int found_120 = -1;
+        while (fgets(line, sizeof(line), f) != NULL) {
+            char *p = line;
+            while (*p == ' ' || *p == '\t') ++p;
+            if (*p == '#' || *p == ';' || *p == '\0' || *p == '\n' || *p == '\r') {
+                continue;
+            }
+            char *eq = strchr(p, '=');
+            if (eq == NULL) {
+                continue;
+            }
+            *eq = '\0';
+            char *k_end = eq;
+            while (k_end > p && (k_end[-1] == ' ' || k_end[-1] == '\t')) --k_end;
+            *k_end = '\0';
+            char *val = eq + 1;
+            while (*val == ' ' || *val == '\t') ++val;
+            if (strcmp(p, "render_res") == 0 || strcmp(p, "output_res") == 0 || strcmp(p, "res") == 0) {
+                uint32_t h = parse_height_str(val);
+                if (h != 0u) {
+                    found_h = h;
+                }
+            } else if (strcmp(p, "fps_cap") == 0) {
+                if (atoi(val) >= 100) {
+                    found_120 = 1;
+                } else if (atoi(val) > 0) {
+                    found_120 = 0;
+                }
+            }
+        }
+        fclose(f);
+        if (out_h != NULL && *out_h == 0u && found_h != 0u) {
+            *out_h = found_h;
+        }
+        if (out_120 != NULL && *out_120 < 0 && found_120 >= 0) {
+            *out_120 = found_120;
+        }
+        if ((out_h == NULL || *out_h != 0u) && (out_120 == NULL || *out_120 >= 0)) {
+            break;
+        }
+    }
+}
+
 static uint32_t query_want_height(void) {
     const char *res_env = getenv("BAYO2_PS5_RES");
     if (res_env != NULL && *res_env != '\0') {
-        int pw = 0;
-        int ph = 0;
-        if (sscanf(res_env, "%dx%d", &pw, &ph) == 2 && ph >= 720 && ph <= 4320) {
-            return (uint32_t)ph;
-        }
-        if (strstr(res_env, "2160") != NULL || strstr(res_env, "4k") != NULL ||
-            strstr(res_env, "4K") != NULL) {
-            return 2160u;
-        }
-        if (strstr(res_env, "1440") != NULL) {
-            return 1440u;
-        }
-        if (strstr(res_env, "1080") != NULL) {
-            return 1080u;
+        uint32_t h = parse_height_str(res_env);
+        if (h != 0u) {
+            return h;
         }
     }
     const char *h_env = getenv("BAYO2_DISPLAY_HEIGHT");
@@ -139,6 +213,11 @@ static uint32_t query_want_height(void) {
         if (hv >= 720 && hv <= 4320) {
             return (uint32_t)hv;
         }
+    }
+    uint32_t ini_h = 0u;
+    read_ini_display_prefs(&ini_h, NULL);
+    if (ini_h != 0u) {
+        return ini_h;
     }
     return BAYO2_PS5_DEFAULT_H;
 }
@@ -151,6 +230,11 @@ static int query_want_120hz(void) {
     const char *ehz = getenv("BAYO2_PS5_HZ");
     if (ehz != NULL && *ehz != '\0' && atoi(ehz) >= 100) {
         return 1;
+    }
+    int ini_120 = -1;
+    read_ini_display_prefs(NULL, &ini_120);
+    if (ini_120 >= 0) {
+        return ini_120;
     }
     return 0;
 }
