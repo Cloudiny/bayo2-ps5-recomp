@@ -356,4 +356,6 @@ def test_emit_title_metadata_and_configs_sets_1gib_fmem_and_data_root(tmp_path: 
     assert (out_dir / "bayo2_data_root.txt").read_text(encoding="utf-8") == "/mnt/ext1/bayo2-ps5\n"
     ini_text = (out_dir / "bayo2.ini").read_text(encoding="utf-8")
     assert "/mnt/ext1/bayo2-ps5" in ini_text
+    assert "frame_gen = off" in ini_text
+    assert "fps_limit = 60" in ini_text
 

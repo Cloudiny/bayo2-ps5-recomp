@@ -41,6 +41,7 @@
 #include <limits.h>
 #include <math.h>
 #include <signal.h>
+#include <stdatomic.h>
 #include <stddef.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -533,7 +534,7 @@ enum { H_THREAD = 1, H_EVENT, H_TIMER, H_MUTEX, H_PROC, H_MAP, H_SEM };
 
 typedef struct Obj {
     int kind, manual;
-    volatile int refs;
+    _Atomic int refs;
     pthread_mutex_t m;
     pthread_cond_t c;
     int signaled;
@@ -573,7 +574,7 @@ static Obj *obj_new(int kind) {
         return NULL;
     }
     o->kind = kind;
-    o->refs = 1;
+    atomic_init(&o->refs, 1);
     o->fd = -1;
     pthread_mutex_init(&o->m, NULL);
     pthread_condattr_t a;
@@ -588,7 +589,7 @@ static pthread_mutex_t g_named_mutex_m = PTHREAD_MUTEX_INITIALIZER;
 static Obj *g_named_mutexes[64];
 
 static void obj_unref(Obj *o) {
-    if (__atomic_sub_fetch(&o->refs, 1, __ATOMIC_ACQ_REL)) {
+    if (atomic_fetch_sub_explicit(&o->refs, 1, memory_order_acq_rel) > 1) {
         return;
     }
     if (o->kind == H_MUTEX && o->mutex_name[0]) {
@@ -639,7 +640,7 @@ HANDLE CreateThread(SECURITY_ATTRIBUTES *sa, SIZE_T stack, LPTHREAD_START_ROUTIN
     o->arg = arg;
     o->manual = 1;
     o->suspended = (flags & CREATE_SUSPENDED) != 0;
-    o->refs = 2;
+    atomic_init(&o->refs, 2);
 
     pthread_attr_t a;
     pthread_attr_init(&a);
@@ -3131,10 +3132,18 @@ HANDLE CreateMutexA(SECURITY_ATTRIBUTES *sa, BOOL owned, LPCSTR name) {
     if (name && *name) {
         pthread_mutex_lock(&g_named_mutex_m);
         for (size_t i = 0; i < sizeof(g_named_mutexes) / sizeof(g_named_mutexes[0]); ++i) {
-            if (g_named_mutexes[i] && strcmp(g_named_mutexes[i]->mutex_name, name) == 0) {
-                o = g_named_mutexes[i];
-                __atomic_add_fetch(&o->refs, 1, __ATOMIC_RELAXED);
-                break;
+            Obj *cand = g_named_mutexes[i];
+            if (cand && strcmp(cand->mutex_name, name) == 0) {
+                int refs = atomic_load_explicit(&cand->refs, memory_order_acquire);
+                while (refs > 0) {
+                    if (atomic_compare_exchange_weak(&cand->refs, &refs, refs + 1)) {
+                        o = cand;
+                        break;
+                    }
+                }
+                if (o) {
+                    break;
+                }
             }
         }
         if (!o) {
@@ -3279,18 +3288,30 @@ static void sha1_block(uint32_t *h, const uint8_t *p) {
 }
 
 static void md5_block(uint32_t *h, const uint8_t *p) {
-    static uint32_t K[64];
+    static const uint32_t K[64] = {
+        0xd76aa478u, 0xe8c7b756u, 0x242070dbu, 0xc1bdceeeu,
+        0xf57c0fafu, 0x4787c62au, 0xa8304613u, 0xfd469501u,
+        0x698098d8u, 0x8b44f7afu, 0xffff5bb1u, 0x895cd7beu,
+        0x6b901122u, 0xfd987193u, 0xa679438eu, 0x49b40821u,
+        0xf61e2562u, 0xc040b340u, 0x265e5a51u, 0xe9b6c7aau,
+        0xd62f105du, 0x02441453u, 0xd8a1e681u, 0xe7d3fbc8u,
+        0x21e1cde6u, 0xc33707d6u, 0xf4d50d87u, 0x455a14edu,
+        0xa9e3e905u, 0xfcefa3f8u, 0x676f02d9u, 0x8d2a4c8au,
+        0xfffa3942u, 0x8771f681u, 0x6d9d6122u, 0xfde5380cu,
+        0xa4beea44u, 0x4bdecfa9u, 0xf6bb4b60u, 0xbebfbc70u,
+        0x289b7ec6u, 0xeaa127fau, 0xd4ef3085u, 0x04881d05u,
+        0xd9d4d039u, 0xe6db99e5u, 0x1fa27cf8u, 0xc4ac5665u,
+        0xf4292244u, 0x432aff97u, 0xab9423a7u, 0xfc93a039u,
+        0x655b59c3u, 0x8f0ccc92u, 0xffeff47du, 0x85845dd1u,
+        0x6fa87e4fu, 0xfe2ce6e0u, 0xa3014314u, 0x4e0811a1u,
+        0xf7537e82u, 0xbd3af235u, 0x2ad7d2bbu, 0xeb86d391u
+    };
     static const int S[4][4] = {
         {7, 12, 17, 22},
         {5, 9, 14, 20},
         {4, 11, 16, 23},
         {6, 10, 15, 21}
     };
-    if (!K[0]) {
-        for (int i = 0; i < 64; i++) {
-            K[i] = (uint32_t)(fabs(sin((double)(i + 1))) * 4294967296.0);
-        }
-    }
     uint32_t m[16], a = h[0], b = h[1], c = h[2], d = h[3];
     for (int i = 0; i < 16; i++) {
         m[i] = (uint32_t)p[4 * i] | ((uint32_t)p[4 * i + 1] << 8) |

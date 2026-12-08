@@ -57,6 +57,7 @@ extern int32_t sceKernelUsleep(uint32_t microseconds);
 extern int32_t scePthreadSetprio(pthread_t thread, int prio);
 
 extern void port_ps5_klog(const char *msg) __attribute__((weak));
+extern int bayo2_ps5_hud_audio_volume_pct(void) __attribute__((weak));
 
 typedef struct Bayo2AudioRing {
     int16_t samples[BAYO2_AUDIO_RING_CAP * 2u];
@@ -88,6 +89,25 @@ struct WaveOut {
 };
 
 static _Atomic int g_sce_audio_inited = 0;
+static _Atomic int g_hud_audio_paused = 0;
+
+void bayo2_ps5_audio_pause_hook(int paused) {
+    atomic_store_explicit(&g_hud_audio_paused, paused ? 1 : 0, memory_order_release);
+}
+
+static int read_hud_volume_pct(void) {
+    if (bayo2_ps5_hud_audio_volume_pct == NULL) {
+        return 100;
+    }
+    int pct = bayo2_ps5_hud_audio_volume_pct();
+    if (pct < 0) {
+        return 0;
+    }
+    if (pct > 100) {
+        return 100;
+    }
+    return pct;
+}
 
 static void ring_init(Bayo2AudioRing *r) {
     memset(r->samples, 0, sizeof(r->samples));
@@ -252,16 +272,31 @@ static void apply_gain_and_xfade(
     uint32_t got,
     int16_t *last_l,
     int16_t *last_r,
-    uint32_t *xfade_pos
+    uint32_t *xfade_pos,
+    uint32_t *prev_gl,
+    uint32_t *prev_gr
 ) {
     const uint32_t vl = atomic_load_explicit(&w->vol_l, memory_order_relaxed);
     const uint32_t vr = atomic_load_explicit(&w->vol_r, memory_order_relaxed);
-    if (got > 0u && (vl != 0xFFFFu || vr != 0xFFFFu)) {
+    const uint32_t hud_pct = (uint32_t)read_hud_volume_pct();
+    const int32_t start_l = (int32_t)(*prev_gl);
+    const int32_t start_r = (int32_t)(*prev_gr);
+    const int32_t end_l = (int32_t)((vl * hud_pct) / 100u);
+    const int32_t end_r = (int32_t)((vr * hud_pct) / 100u);
+    if (got > 0u && (start_l != end_l || start_r != end_r || end_l != 0xFFFF || end_r != 0xFFFF)) {
         for (uint32_t i = 0u; i < got; ++i) {
-            w->grain_s16[i * 2u + 0u] = (int16_t)(((int32_t)w->grain_s16[i * 2u + 0u] * (int32_t)vl) / 65535);
-            w->grain_s16[i * 2u + 1u] = (int16_t)(((int32_t)w->grain_s16[i * 2u + 1u] * (int32_t)vr) / 65535);
+            const int32_t gl = (start_l == end_l)
+                ? end_l
+                : start_l + ((end_l - start_l) * (int32_t)(i + 1u)) / (int32_t)got;
+            const int32_t gr = (start_r == end_r)
+                ? end_r
+                : start_r + ((end_r - start_r) * (int32_t)(i + 1u)) / (int32_t)got;
+            w->grain_s16[i * 2u + 0u] = (int16_t)(((int32_t)w->grain_s16[i * 2u + 0u] * gl) / 65535);
+            w->grain_s16[i * 2u + 1u] = (int16_t)(((int32_t)w->grain_s16[i * 2u + 1u] * gr) / 65535);
         }
     }
+    *prev_gl = (uint32_t)end_l;
+    *prev_gr = (uint32_t)end_r;
     if (got > 0u) {
         *last_l = w->grain_s16[(got - 1u) * 2u + 0u];
         *last_r = w->grain_s16[(got - 1u) * 2u + 1u];
@@ -293,6 +328,9 @@ static void *waveout_thread_main(void *arg) {
     int16_t last_l = 0;
     int16_t last_r = 0;
     uint32_t xfade_pos = BAYO2_AUDIO_UNDERRUN_XFADE;
+    const uint32_t init_pct = (uint32_t)read_hud_volume_pct();
+    uint32_t prev_gl = (0xFFFFu * init_pct) / 100u;
+    uint32_t prev_gr = prev_gl;
 
     while (!atomic_load_explicit(&w->stop, memory_order_acquire)) {
         if (atomic_exchange_explicit(&w->reset_pending, 0, memory_order_acq_rel) != 0) {
@@ -300,8 +338,11 @@ static void *waveout_thread_main(void *arg) {
             atomic_store_explicit(&w->ring.rd, wr, memory_order_release);
         }
 
+        const int is_paused =
+            atomic_load_explicit(&w->paused, memory_order_acquire) ||
+            atomic_load_explicit(&g_hud_audio_paused, memory_order_acquire);
         uint32_t got = 0u;
-        if (!atomic_load_explicit(&w->paused, memory_order_acquire)) {
+        if (!is_paused) {
             pump_headers_to_ring(w);
             got = ring_pop_s16(&w->ring, w->grain_s16, BAYO2_AUDIO_GRAIN_FRAMES);
             if (got > 0u) {
@@ -313,7 +354,7 @@ static void *waveout_thread_main(void *arg) {
             }
         }
 
-        apply_gain_and_xfade(w, got, &last_l, &last_r, &xfade_pos);
+        apply_gain_and_xfade(w, got, &last_l, &last_r, &xfade_pos, &prev_gl, &prev_gr);
 
         if (w->sce_handle < 0 || sceAudioOutOutput(w->sce_handle, w->grain_s16) < 0) {
             (void)sceKernelUsleep(BAYO2_AUDIO_ERR_PACE_US);

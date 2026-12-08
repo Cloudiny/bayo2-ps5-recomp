@@ -72,6 +72,7 @@ def test_gitignore_hygiene_patterns() -> None:
         "exefs/",
         "romfs/",
         "third_party/ps5-sdk",
+        ".venv/",
     }
     missing = sorted(required_patterns - lines)
     assert not missing, f"Missing .gitignore patterns: {missing}"

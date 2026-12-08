@@ -914,7 +914,7 @@ def emit_title_metadata_and_configs(
         caps=caps_data,
         res="2560x1440",
         hz=60,
-        frame_gen="fsr3",
+        frame_gen="off",
         storage_root=norm_storage,
     )
     _write_if_changed(out_dir / INI_NAME, ini_text)

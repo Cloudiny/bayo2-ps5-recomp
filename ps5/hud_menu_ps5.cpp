@@ -531,11 +531,22 @@ constexpr LangOpt kLangOpts[] = {
 constexpr int kLangCount = 8;
 int g_lang_idx = 0; /* default EN-US */
 
+constexpr uint32_t kHudW = 440;
+constexpr uint32_t kHudH = 44;
+constexpr uint32_t kMenuW = 680;
+constexpr uint32_t kMenuH = 674;
+constexpr size_t kMaxPanelBytes = static_cast<size_t>(kMenuW) * kMenuH * 4u;
+static_assert(static_cast<size_t>(kHudW) * kHudH * 4u <= kMaxPanelBytes, "HUD fits inside panel cap");
+
 uint32_t g_prev_btns = 0;
 uint64_t g_ui_version = 1;
-std::vector<uint8_t> g_rgba;
-uint32_t g_rgba_w = 0;
-uint32_t g_rgba_h = 0;
+uint64_t g_pub_version = 0;
+std::vector<uint8_t> g_rgba_draw;
+std::vector<uint8_t> g_rgba_pub;
+uint32_t g_draw_w = 0;
+uint32_t g_draw_h = 0;
+uint32_t g_pub_w = 0;
+uint32_t g_pub_h = 0;
 
 int g_fps_mode_idx = 0; /* 0 = 60 FPS (default), 1 = 30 FPS */
 constexpr const char *kFpsModeLabels[2] = {"60 FPS", "30 FPS"};
@@ -694,11 +705,14 @@ void save_ps5_ini_locked() {
 }
 
 void render_hud_locked() {
-    constexpr uint32_t W = 440;
-    constexpr uint32_t H = 44;
-    g_rgba.assign(static_cast<size_t>(W) * H * 4u, 0);
-    g_rgba_w = W;
-    g_rgba_h = H;
+    constexpr uint32_t W = kHudW;
+    constexpr uint32_t H = kHudH;
+    if (g_rgba_draw.capacity() < kMaxPanelBytes) {
+        g_rgba_draw.reserve(kMaxPanelBytes);
+    }
+    g_rgba_draw.assign(static_cast<size_t>(W) * H * 4u, 0);
+    g_draw_w = W;
+    g_draw_h = H;
 
     const float cx = W * 0.5f;
     const float cy = H * 0.5f;
@@ -716,13 +730,13 @@ void render_hud_locked() {
             if (d > 2.5f) continue;
             if (d > 0.0f) {
                 float aura = std::exp(-d * 1.1f) * 0.35f;
-                add_glow_px(g_rgba, W, H, static_cast<int>(x), static_cast<int>(y), kSapphireCore, aura);
+                add_glow_px(g_rgba_draw, W, H, static_cast<int>(x), static_cast<int>(y), kSapphireCore, aura);
             }
             float cov = clamp01(0.5f - d);
             if (cov > 0.0f) {
                 Rgba bg = lerp_rgba(kSapphireDarkTop, kSapphireDarkBot, ty);
                 bg.a = static_cast<uint8_t>(224.0f * cov);
-                blend_px(g_rgba, W, H, static_cast<int>(x), static_cast<int>(y), bg);
+                blend_px(g_rgba_draw, W, H, static_cast<int>(x), static_cast<int>(y), bg);
             }
             float bd = std::fabs(d + 0.8f) - 0.8f;
             float bcov = clamp01(0.55f - bd);
@@ -730,39 +744,42 @@ void render_hud_locked() {
                 float tx = static_cast<float>(x) / static_cast<float>(W);
                 Rgba edge = lerp_rgba(kSilverBright, kSapphireBright, clamp01(tx * 1.3f));
                 edge.a = static_cast<uint8_t>(235.0f * bcov);
-                blend_px(g_rgba, W, H, static_cast<int>(x), static_cast<int>(y), edge);
+                blend_px(g_rgba_draw, W, H, static_cast<int>(x), static_cast<int>(y), edge);
             }
         }
     }
 
-    draw_diamond(g_rgba, W, H, 20.0f, cy, 5.5f, kSilverBright, kCyanAura);
+    draw_diamond(g_rgba_draw, W, H, 20.0f, cy, 5.5f, kSilverBright, kCyanAura);
 
-    draw_text(g_rgba, W, H, 34, 15, 2, "BAYO2", kSilverBright, 2);
-    fill_rect_blend(g_rgba, W, H, 104, 12, 1, 20, {0x4d, 0xa6, 0xff, 0x88});
+    draw_text(g_rgba_draw, W, H, 34, 15, 2, "BAYO2", kSilverBright, 2);
+    fill_rect_blend(g_rgba_draw, W, H, 104, 12, 1, 20, {0x4d, 0xa6, 0xff, 0x88});
 
     const char *res_tag = kResOpts[std::clamp(g_boot_res_idx, 0, kResCount - 1)].hud_label;
-    draw_text(g_rgba, W, H, 114, 15, 2, res_tag, kSilverMoonlit, 2);
-    fill_rect_blend(g_rgba, W, H, 184, 12, 1, 20, {0x4d, 0xa6, 0xff, 0x88});
+    draw_text(g_rgba_draw, W, H, 114, 15, 2, res_tag, kSilverMoonlit, 2);
+    fill_rect_blend(g_rgba_draw, W, H, 184, 12, 1, 20, {0x4d, 0xa6, 0xff, 0x88});
 
     char ftxt[24];
     std::snprintf(ftxt, sizeof(ftxt), "%4.1f FPS", g_fps_value);
     Rgba fcol = (g_fps_value > 0.1f && g_fps_value < 25.0f) ? kCrimson : kSilverBright;
-    draw_text(g_rgba, W, H, 196, 15, 2, ftxt, fcol, 2);
+    draw_text(g_rgba_draw, W, H, 196, 15, 2, ftxt, fcol, 2);
 
     char mtxt[24];
     std::snprintf(mtxt, sizeof(mtxt), "%4.1f MS", g_ms_value);
-    draw_text(g_rgba, W, H, 314, 15, 2, mtxt, kSilverMoonlit, 1);
+    draw_text(g_rgba_draw, W, H, 314, 15, 2, mtxt, kSilverMoonlit, 1);
 
     ++g_ui_version;
 }
 
 void render_menu_locked() {
     load_ps5_ini_once_locked();
-    constexpr uint32_t W = 680;
-    constexpr uint32_t H = 674;
-    g_rgba.assign(static_cast<size_t>(W) * H * 4u, 0);
-    g_rgba_w = W;
-    g_rgba_h = H;
+    constexpr uint32_t W = kMenuW;
+    constexpr uint32_t H = kMenuH;
+    if (g_rgba_draw.capacity() < kMaxPanelBytes) {
+        g_rgba_draw.reserve(kMaxPanelBytes);
+    }
+    g_rgba_draw.assign(static_cast<size_t>(W) * H * 4u, 0);
+    g_draw_w = W;
+    g_draw_h = H;
 
     const float cx = W * 0.5f;
     const float cy = H * 0.5f;
@@ -785,7 +802,7 @@ void render_menu_locked() {
             if (d > 0.0f) {
                 float glow = std::exp(-d * 0.24f) * 0.52f;
                 Rgba aura = lerp_rgba(kSapphireCore, kCyanAura, std::fabs(tx - 0.5f) * 1.6f);
-                add_glow_px(g_rgba, W, H, static_cast<int>(x), static_cast<int>(y), aura, glow);
+                add_glow_px(g_rgba_draw, W, H, static_cast<int>(x), static_cast<int>(y), aura, glow);
                 continue;
             }
 
@@ -795,14 +812,14 @@ void render_menu_locked() {
             float neb = std::exp(-nd * nd * 1.8f) * 0.42f;
             bg = lerp_rgba(bg, {0x12, 0x38, 0x78, 0xf0}, neb);
             bg.a = static_cast<uint8_t>(bg.a * cov);
-            blend_px(g_rgba, W, H, static_cast<int>(x), static_cast<int>(y), bg);
+            blend_px(g_rgba_draw, W, H, static_cast<int>(x), static_cast<int>(y), bg);
 
             float r_out = std::fabs(d + 1.1f) - 1.1f;
             if (r_out < 0.8f) {
                 float rcov = clamp01(0.6f - r_out);
                 Rgba rim = lerp_rgba(kSapphireBright, kCyanAura, 0.5f + 0.5f * std::sin((tx + ty) * 3.14159f));
                 rim.a = static_cast<uint8_t>(245.0f * rcov);
-                blend_px(g_rgba, W, H, static_cast<int>(x), static_cast<int>(y), rim);
+                blend_px(g_rgba_draw, W, H, static_cast<int>(x), static_cast<int>(y), rim);
             }
 
             const float d_in = sd_chamfer_box(px, py, cx, cy, hw - 8.0f, hh - 8.0f, ch - 4.0f);
@@ -811,35 +828,35 @@ void render_menu_locked() {
                 float icov = clamp01(0.55f - r_in);
                 Rgba silver = lerp_rgba(kSilverMoonlit, kSilverBright, 1.0f - std::fabs(tx - 0.5f) * 1.4f);
                 silver.a = static_cast<uint8_t>(185.0f * icov);
-                blend_px(g_rgba, W, H, static_cast<int>(x), static_cast<int>(y), silver);
+                blend_px(g_rgba_draw, W, H, static_cast<int>(x), static_cast<int>(y), silver);
             }
         }
     }
 
-    draw_diamond(g_rgba, W, H, pad + 20.0f, pad + 20.0f, 3.8f, kSilverBright, kSapphireBright);
-    draw_diamond(g_rgba, W, H, W - pad - 20.0f, pad + 20.0f, 3.8f, kSilverBright, kSapphireBright);
-    draw_diamond(g_rgba, W, H, pad + 20.0f, H - pad - 20.0f, 3.8f, kSilverBright, kSapphireBright);
-    draw_diamond(g_rgba, W, H, W - pad - 20.0f, H - pad - 20.0f, 3.8f, kSilverBright, kSapphireBright);
+    draw_diamond(g_rgba_draw, W, H, pad + 20.0f, pad + 20.0f, 3.8f, kSilverBright, kSapphireBright);
+    draw_diamond(g_rgba_draw, W, H, W - pad - 20.0f, pad + 20.0f, 3.8f, kSilverBright, kSapphireBright);
+    draw_diamond(g_rgba_draw, W, H, pad + 20.0f, H - pad - 20.0f, 3.8f, kSilverBright, kSapphireBright);
+    draw_diamond(g_rgba_draw, W, H, W - pad - 20.0f, H - pad - 20.0f, 3.8f, kSilverBright, kSapphireBright);
 
     /* 2. Sapphire Twin-Crescent Seal Header Crest */
-    draw_sapphire_lunar_seal(g_rgba, W, H, cx, 72.0f, 36.0f, 0.92f);
+    draw_sapphire_lunar_seal(g_rgba_draw, W, H, cx, 72.0f, 36.0f, 0.92f);
 
     const char *title = "BAYO2";
     int tw = measure_text(title, 3, 6);
-    draw_text(g_rgba, W, H, static_cast<int>(cx) - tw / 2, 114, 3, title, kSilverBright, 6, true);
+    draw_text(g_rgba_draw, W, H, static_cast<int>(cx) - tw / 2, 114, 3, title, kSilverBright, 6, true);
 
     const char *sub = "SAPPHIRE PS5 CONTROL DECK";
     int sw = measure_text(sub, 1, 3);
-    draw_text(g_rgba, W, H, static_cast<int>(cx) - sw / 2, 142, 1, sub, kSilverMoonlit, 3, true);
+    draw_text(g_rgba_draw, W, H, static_cast<int>(cx) - sw / 2, 142, 1, sub, kSilverMoonlit, 3, true);
 
     char perf[24];
     std::snprintf(perf, sizeof(perf), "%.1f FPS", g_fps_value);
-    draw_round_pill(g_rgba, W, H, W - 134.0f, 32.0f, 98.0f, 24.0f, 11.0f,
+    draw_round_pill(g_rgba_draw, W, H, W - 134.0f, 32.0f, 98.0f, 24.0f, 11.0f,
                     {0x0c, 0x22, 0x48, 0xcc}, {0x14, 0x34, 0x6b, 0xcc}, kSilverMoonlit, 1.0f);
     int pw = measure_text(perf, 1, 2);
-    draw_text(g_rgba, W, H, static_cast<int>(W - 134.0f + (98.0f - pw) * 0.5f), 40, 1, perf, kSilverBright, 2, false);
+    draw_text(g_rgba_draw, W, H, static_cast<int>(W - 134.0f + (98.0f - pw) * 0.5f), 40, 1, perf, kSilverBright, 2, false);
 
-    draw_filigree_divider(g_rgba, W, H, 44, static_cast<int>(W) - 44, 158, true);
+    draw_filigree_divider(g_rgba_draw, W, H, 44, static_cast<int>(W) - 44, 158, true);
 
     /* 3. Interactive 100% English ASCII Control Deck Rows */
     const char *labels[kMenuRows] = {
@@ -864,18 +881,18 @@ void render_menu_locked() {
             Rgba row_l = is_exit ? Rgba{0x4b, 0x10, 0x2a, 0xd8} : Rgba{0x13, 0x3b, 0x7d, 0xdc};
             Rgba row_r = is_exit ? Rgba{0x22, 0x08, 0x16, 0x90} : Rgba{0x0b, 0x1f, 0x45, 0x90};
             Rgba row_b = is_exit ? kCrimson : kSapphireBright;
-            draw_round_pill(g_rgba, W, H, 38.0f, static_cast<float>(ry), static_cast<float>(W - 76), 40.0f, 8.0f,
+            draw_round_pill(g_rgba_draw, W, H, 38.0f, static_cast<float>(ry), static_cast<float>(W - 76), 40.0f, 8.0f,
                             row_l, row_r, row_b, 1.2f);
-            draw_diamond(g_rgba, W, H, 52.0f, static_cast<float>(ry + 20), 4.8f,
+            draw_diamond(g_rgba_draw, W, H, 52.0f, static_cast<float>(ry + 20), 4.8f,
                          is_exit ? kCrimson : kSilverBright, is_exit ? kCrimson : kCyanAura);
         } else {
-            draw_round_pill(g_rgba, W, H, 38.0f, static_cast<float>(ry), static_cast<float>(W - 76), 40.0f, 8.0f,
+            draw_round_pill(g_rgba_draw, W, H, 38.0f, static_cast<float>(ry), static_cast<float>(W - 76), 40.0f, 8.0f,
                             {0x09, 0x18, 0x36, 0x66}, {0x06, 0x10, 0x24, 0x44}, {0x38, 0x6f, 0xb8, 0x38}, 1.0f);
         }
 
         Rgba lcol = is_exit ? (sel ? kCrimson : kSilverMoonlit)
                             : (is_save && sel ? kSilverBright : (sel ? kSilverBright : kSilverFrost));
-        draw_text(g_rgba, W, H, 68, ry + 13, 2, labels[i], lcol, 2, true);
+        draw_text(g_rgba_draw, W, H, 68, ry + 13, 2, labels[i], lcol, 2, true);
 
         const float ctrl_x = 396.0f;
         if (i == 0) {
@@ -885,119 +902,119 @@ void render_menu_locked() {
             const bool on = (cur_slot > 0);
             char htxt[32];
             std::snprintf(htxt, sizeof(htxt), "< %s >", kHudPosLabels[cur_slot]);
-            draw_round_pill(g_rgba, W, H, ctrl_x + 24.0f, static_cast<float>(ry + 8), 184.0f, 24.0f, 11.0f,
+            draw_round_pill(g_rgba_draw, W, H, ctrl_x + 24.0f, static_cast<float>(ry + 8), 184.0f, 24.0f, 11.0f,
                             on ? Rgba{0x12, 0x45, 0x99, 0xee} : Rgba{0x0d, 0x1a, 0x33, 0xdd},
                             on ? Rgba{0x1e, 0x6b, 0xd8, 0xee} : Rgba{0x13, 0x23, 0x42, 0xdd},
                             sel ? kSilverBright : (on ? kSilverMoonlit : kSapphireDeep), 1.0f);
             int hw_t = measure_text(htxt, 2, 1);
-            draw_text(g_rgba, W, H, static_cast<int>(ctrl_x + 24.0f + (184.0f - hw_t) * 0.5f), ry + 13, 2, htxt,
+            draw_text(g_rgba_draw, W, H, static_cast<int>(ctrl_x + 24.0f + (184.0f - hw_t) * 0.5f), ry + 13, 2, htxt,
                       on ? kSilverBright : kSilverMoonlit, 1, false);
         } else if (i == 1) {
             const int vol = kVolSteps[g_vol_idx];
             const float bar_x = ctrl_x;
             const float bar_w = 136.0f;
             const float bar_y = static_cast<float>(ry + 14);
-            draw_round_pill(g_rgba, W, H, bar_x, bar_y, bar_w, 12.0f, 6.0f,
+            draw_round_pill(g_rgba_draw, W, H, bar_x, bar_y, bar_w, 12.0f, 6.0f,
                             {0x0b, 0x19, 0x33, 0xe0}, {0x0e, 0x22, 0x44, 0xe0}, kSapphireDeep, 1.0f);
             if (vol > 0) {
                 float fw = std::max(12.0f, bar_w * (vol / 100.0f));
-                draw_round_pill(g_rgba, W, H, bar_x, bar_y, fw, 12.0f, 6.0f,
+                draw_round_pill(g_rgba_draw, W, H, bar_x, bar_y, fw, 12.0f, 6.0f,
                                 kSapphireCore, kCyanAura, kSilverBright, 0.8f);
-                draw_diamond(g_rgba, W, H, bar_x + fw - 4.0f, bar_y + 6.0f, 4.5f, kSilverBright, kCyanAura);
+                draw_diamond(g_rgba_draw, W, H, bar_x + fw - 4.0f, bar_y + 6.0f, 4.5f, kSilverBright, kCyanAura);
             }
             char vtxt[16];
             if (vol == 0) std::snprintf(vtxt, sizeof(vtxt), "MUTE");
             else std::snprintf(vtxt, sizeof(vtxt), "%3d%%", vol);
-            draw_text(g_rgba, W, H, static_cast<int>(bar_x + bar_w + 14.0f), ry + 13, 2, vtxt,
+            draw_text(g_rgba_draw, W, H, static_cast<int>(bar_x + bar_w + 14.0f), ry + 13, 2, vtxt,
                       sel ? kSilverBright : kSilverMoonlit, 2, false);
         } else if (i == 2) {
             const int active_segs = kResCount - g_res_idx;
             const float bar_x = ctrl_x;
             for (int s = 0; s < 3; ++s) {
                 bool lit = (s < active_segs);
-                draw_round_pill(g_rgba, W, H, bar_x + s * 24.0f, static_cast<float>(ry + 14), 20.0f, 12.0f, 5.0f,
+                draw_round_pill(g_rgba_draw, W, H, bar_x + s * 24.0f, static_cast<float>(ry + 14), 20.0f, 12.0f, 5.0f,
                                 lit ? kSapphireCore : Rgba{0x0b, 0x19, 0x33, 0xd0},
                                 lit ? kCyanAura : Rgba{0x0d, 0x20, 0x40, 0xd0},
                                 lit ? kSilverBright : kSapphireDeep, 0.9f);
             }
             const char *rtxt = kResOpts[g_res_idx].label;
-            draw_text(g_rgba, W, H, static_cast<int>(bar_x + 76.0f), ry + 13, 2, rtxt,
+            draw_text(g_rgba_draw, W, H, static_cast<int>(bar_x + 76.0f), ry + 13, 2, rtxt,
                       sel ? kSilverBright : kSilverMoonlit, 1, false);
             if (g_res_idx != g_boot_res_idx) {
                 const float rpx = 568.0f;
                 const float rpw = 56.0f;
-                draw_round_pill(g_rgba, W, H, rpx, static_cast<float>(ry + 11), rpw, 18.0f, 8.0f,
+                draw_round_pill(g_rgba_draw, W, H, rpx, static_cast<float>(ry + 11), rpw, 18.0f, 8.0f,
                                 {0x5b, 0x16, 0x35, 0xe8}, {0x8a, 0x22, 0x4f, 0xe8}, kSilverBright, 1.0f);
                 const char *rst = "RESTART";
                 int rsw = measure_text(rst, 1, 1);
-                draw_text(g_rgba, W, H, static_cast<int>(rpx + (rpw - rsw) * 0.5f), ry + 17, 1, rst, kSilverBright, 1, false);
+                draw_text(g_rgba_draw, W, H, static_cast<int>(rpx + (rpw - rsw) * 0.5f), ry + 17, 1, rst, kSilverBright, 1, false);
             }
         } else if (i == 3) {
             char mtxt[32];
             std::snprintf(mtxt, sizeof(mtxt), "< %s >", kFpsModeLabels[g_fps_mode_idx]);
-            draw_round_pill(g_rgba, W, H, ctrl_x + 24.0f, static_cast<float>(ry + 8), 184.0f, 24.0f, 11.0f,
+            draw_round_pill(g_rgba_draw, W, H, ctrl_x + 24.0f, static_cast<float>(ry + 8), 184.0f, 24.0f, 11.0f,
                             Rgba{0x10, 0x27, 0x52, 0xd8}, Rgba{0x18, 0x3b, 0x78, 0xd8},
                             sel ? kSilverBright : kSapphireCore, 1.0f);
             int mw_t = measure_text(mtxt, 2, 1);
-            draw_text(g_rgba, W, H, static_cast<int>(ctrl_x + 24.0f + (184.0f - mw_t) * 0.5f), ry + 13, 2, mtxt,
+            draw_text(g_rgba_draw, W, H, static_cast<int>(ctrl_x + 24.0f + (184.0f - mw_t) * 0.5f), ry + 13, 2, mtxt,
                       sel ? kSilverBright : kSilverMoonlit, 1, false);
         } else if (i == 4) {
             char fgtxt[32];
             std::snprintf(fgtxt, sizeof(fgtxt), "< %s >", kFrameGenLabels[g_framegen_idx]);
             const bool fg_on = (g_framegen_idx != 0);
-            draw_round_pill(g_rgba, W, H, ctrl_x + 24.0f, static_cast<float>(ry + 8), 184.0f, 24.0f, 11.0f,
+            draw_round_pill(g_rgba_draw, W, H, ctrl_x + 24.0f, static_cast<float>(ry + 8), 184.0f, 24.0f, 11.0f,
                             fg_on ? Rgba{0x12, 0x4c, 0x8f, 0xe8} : Rgba{0x10, 0x27, 0x52, 0xd8},
                             fg_on ? Rgba{0x1a, 0x78, 0xb8, 0xe8} : Rgba{0x18, 0x3b, 0x78, 0xd8},
                             sel ? kSilverBright : (fg_on ? kCyanAura : kSapphireCore), 1.0f);
             int fgw = measure_text(fgtxt, 2, 1);
-            draw_text(g_rgba, W, H, static_cast<int>(ctrl_x + 24.0f + (184.0f - fgw) * 0.5f), ry + 13, 2, fgtxt,
+            draw_text(g_rgba_draw, W, H, static_cast<int>(ctrl_x + 24.0f + (184.0f - fgw) * 0.5f), ry + 13, 2, fgtxt,
                       (sel || fg_on) ? kSilverBright : kSilverMoonlit, 1, false);
         } else if (i == 5) {
             char ltxt[32];
             std::snprintf(ltxt, sizeof(ltxt), "< %s >", kLangOpts[g_lang_idx].label);
-            draw_round_pill(g_rgba, W, H, ctrl_x + 48.0f, static_cast<float>(ry + 8), 160.0f, 24.0f, 11.0f,
+            draw_round_pill(g_rgba_draw, W, H, ctrl_x + 48.0f, static_cast<float>(ry + 8), 160.0f, 24.0f, 11.0f,
                             {0x10, 0x27, 0x52, 0xd8}, {0x18, 0x3b, 0x78, 0xd8},
                             sel ? kSilverBright : kSapphireCore, 1.0f);
             int lw_t = measure_text(ltxt, 2, 1);
-            draw_text(g_rgba, W, H, static_cast<int>(ctrl_x + 48.0f + (160.0f - lw_t) * 0.5f), ry + 13, 2, ltxt,
+            draw_text(g_rgba_draw, W, H, static_cast<int>(ctrl_x + 48.0f + (160.0f - lw_t) * 0.5f), ry + 13, 2, ltxt,
                       sel ? kSilverBright : kSilverMoonlit, 1, false);
         } else if (i == 6) {
             const bool swap = (g_bayo2_ps5_swap_confirm.load(std::memory_order_relaxed) != 0);
             const char *btxt = swap ? "CROSS (PS5)" : "CIRCLE (NX)";
-            draw_round_pill(g_rgba, W, H, ctrl_x + 48.0f, static_cast<float>(ry + 8), 160.0f, 24.0f, 11.0f,
+            draw_round_pill(g_rgba_draw, W, H, ctrl_x + 48.0f, static_cast<float>(ry + 8), 160.0f, 24.0f, 11.0f,
                             {0x10, 0x27, 0x52, 0xd8}, {0x18, 0x3b, 0x78, 0xd8},
                             sel ? kSilverBright : kSapphireCore, 1.0f);
             int bw_t = measure_text(btxt, 2, 1);
-            draw_text(g_rgba, W, H, static_cast<int>(ctrl_x + 48.0f + (160.0f - bw_t) * 0.5f), ry + 13, 2, btxt,
+            draw_text(g_rgba_draw, W, H, static_cast<int>(ctrl_x + 48.0f + (160.0f - bw_t) * 0.5f), ry + 13, 2, btxt,
                       sel ? kSilverBright : kSilverMoonlit, 1, false);
         } else if (i == 7) {
-            draw_round_pill(g_rgba, W, H, ctrl_x + 80.0f, static_cast<float>(ry + 8), 128.0f, 24.0f, 11.0f,
+            draw_round_pill(g_rgba_draw, W, H, ctrl_x + 80.0f, static_cast<float>(ry + 8), 128.0f, 24.0f, 11.0f,
                             sel ? Rgba{0x19, 0x4f, 0x9e, 0xe8} : Rgba{0x10, 0x27, 0x52, 0xc0},
                             sel ? Rgba{0x28, 0x76, 0xc9, 0xe8} : Rgba{0x16, 0x34, 0x6b, 0xc0},
                             sel ? kSilverBright : kSilverMoonlit, 1.1f);
             const char *atxt = "APPLY";
             int aw = measure_text(atxt, 2, 2);
-            draw_text(g_rgba, W, H, static_cast<int>(ctrl_x + 80.0f + (128.0f - aw) * 0.5f), ry + 13, 2, atxt,
+            draw_text(g_rgba_draw, W, H, static_cast<int>(ctrl_x + 80.0f + (128.0f - aw) * 0.5f), ry + 13, 2, atxt,
                       kSilverBright, 2, false);
         } else if (i == 8) {
-            draw_round_pill(g_rgba, W, H, ctrl_x + 80.0f, static_cast<float>(ry + 8), 128.0f, 24.0f, 11.0f,
+            draw_round_pill(g_rgba_draw, W, H, ctrl_x + 80.0f, static_cast<float>(ry + 8), 128.0f, 24.0f, 11.0f,
                             sel ? Rgba{0x7a, 0x16, 0x3d, 0xe8} : Rgba{0x24, 0x0c, 0x1d, 0xc0},
                             sel ? Rgba{0xb8, 0x26, 0x5c, 0xe8} : Rgba{0x30, 0x10, 0x26, 0xc0},
                             sel ? kCrimson : Rgba{0x8a, 0x2c, 0x52, 0xaa}, 1.1f);
             const char *qtxt = "QUIT";
             int qw = measure_text(qtxt, 2, 2);
-            draw_text(g_rgba, W, H, static_cast<int>(ctrl_x + 80.0f + (128.0f - qw) * 0.5f), ry + 13, 2, qtxt,
+            draw_text(g_rgba_draw, W, H, static_cast<int>(ctrl_x + 80.0f + (128.0f - qw) * 0.5f), ry + 13, 2, qtxt,
                       sel ? kSilverBright : kCrimson, 2, false);
         }
     }
 
     /* 4. Footer Bar + Discreet Bottom-Right Port Signature */
-    draw_filigree_divider(g_rgba, W, H, 44, static_cast<int>(W) - 44, H - 62, false);
-    draw_text_f(g_rgba, W, H, 48, H - 46, 1.4f, "L1+R1+OPT  D-PAD  X:SET  O:CLOSE", kSilverMoonlit, 2, true);
+    draw_filigree_divider(g_rgba_draw, W, H, 44, static_cast<int>(W) - 44, H - 62, false);
+    draw_text_f(g_rgba_draw, W, H, 48, H - 46, 1.4f, "L1+R1+OPT  D-PAD  X:SET  O:CLOSE", kSilverMoonlit, 2, true);
 
     const char *sig = "GITHUB.COM/CLOUDINY";
     int sig_w = measure_text_f(sig, 1.4f, 2);
-    draw_text_f(g_rgba, W, H, static_cast<int>(W) - 48 - sig_w, H - 46, 1.4f, sig, kMutedSig, 2, true);
+    draw_text_f(g_rgba_draw, W, H, static_cast<int>(W) - 48 - sig_w, H - 46, 1.4f, sig, kMutedSig, 2, true);
 
     ++g_ui_version;
 }
@@ -1072,7 +1089,8 @@ void render_boot_toast_locked(float alpha_scale) {
 
 extern "C" {
 
-int bayo2_ps5_hud_process_pad(uint32_t buttons) {
+int bayo2_ps5_hud_process_pad(uint32_t buttons, uint64_t now_ns) {
+    (void)now_ns;
     std::lock_guard<std::mutex> lk(g_ui_mtx);
     load_ps5_ini_once_locked();
     const uint32_t pressed = buttons & ~g_prev_btns;
@@ -1241,14 +1259,23 @@ const uint8_t *bayo2_ps5_settings_panel(uint32_t target_h, uint32_t *w, uint32_t
         if (version) *version = 0;
         return nullptr;
     }
-    if (g_rgba.empty()) {
+    if (g_rgba_draw.empty()) {
         if (g_menu_open) render_menu_locked();
         else render_hud_locked();
     }
-    if (w) *w = g_rgba_w;
-    if (h) *h = g_rgba_h;
-    if (version) *version = g_ui_version;
-    return g_rgba.data();
+    if (g_pub_version != g_ui_version || g_rgba_pub.empty()) {
+        if (g_rgba_pub.capacity() < kMaxPanelBytes) {
+            g_rgba_pub.reserve(kMaxPanelBytes);
+        }
+        g_rgba_pub.assign(g_rgba_draw.begin(), g_rgba_draw.end());
+        g_pub_w = g_draw_w;
+        g_pub_h = g_draw_h;
+        g_pub_version = g_ui_version;
+    }
+    if (w) *w = g_pub_w;
+    if (h) *h = g_pub_h;
+    if (version) *version = g_pub_version;
+    return g_rgba_pub.data();
 }
 
 int bayo2_ps5_settings_panel_open(void) {

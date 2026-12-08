@@ -95,6 +95,9 @@ extern int32_t scePadSetMotionSensorState(int32_t handle, bool enable);
 
 extern void menu_toggle(void) __attribute__((weak));
 extern void menu_perf_cycle(void) __attribute__((weak));
+extern int menu_is_open(void) __attribute__((weak));
+extern int bayo2_ps5_hud_process_pad(uint32_t buttons, uint64_t now_ns) __attribute__((weak));
+extern int bayo2_ps5_hud_swap_confirm(void) __attribute__((weak));
 extern void port_ps5_klog(const char *msg) __attribute__((weak));
 
 enum {
@@ -169,7 +172,6 @@ typedef struct Bayo2PadSlot {
 
 static pthread_mutex_t g_pad_lock = PTHREAD_MUTEX_INITIALIZER;
 static _Atomic int g_pad_inited = 0;
-static _Atomic int g_menu_open = 0;
 static _Atomic int g_hud_enabled = 1;
 static uint64_t g_last_poll_ns = 0u;
 static Bayo2PadSlot g_slots[BAYO2_PAD_MAX_SLOTS];
@@ -322,8 +324,6 @@ static void process_chords_locked(Bayo2PadSlot *slot, uint64_t now_ns, uint32_t 
         if (!slot->menu_chord_held &&
             (slot->menu_last_trigger_ns == 0u || (now_ns - slot->menu_last_trigger_ns) >= BAYO2_MENU_DEBOUNCE_NS)) {
             slot->menu_last_trigger_ns = now_ns;
-            const int prev = atomic_load_explicit(&g_menu_open, memory_order_relaxed);
-            atomic_store_explicit(&g_menu_open, prev ? 0 : 1, memory_order_release);
             if (menu_toggle != NULL) {
                 menu_toggle();
             }
@@ -348,11 +348,17 @@ static void process_chords_locked(Bayo2PadSlot *slot, uint64_t now_ns, uint32_t 
     slot->hud_chord_held = hud_held;
 }
 
-static uint64_t map_dualsense_buttons(uint32_t raw, uint8_t l2, uint8_t r2) {
+static uint64_t map_dualsense_buttons(uint32_t raw, uint8_t l2, uint8_t r2, int swap_confirm) {
     uint64_t b = 0u;
-    /* Positional mapping: Circle = A (right), Cross = B (bottom), Triangle = X (top), Square = Y (left). */
-    if (raw & SCE_PAD_BTN_CIRCLE)   b |= 1ULL << BAYO2_PRO_A;
-    if (raw & SCE_PAD_BTN_CROSS)    b |= 1ULL << BAYO2_PRO_B;
+    if (swap_confirm) {
+        /* Swapped PS5 confirm layout: Cross = A (confirm), Circle = B (cancel). */
+        if (raw & SCE_PAD_BTN_CROSS)  b |= 1ULL << BAYO2_PRO_A;
+        if (raw & SCE_PAD_BTN_CIRCLE) b |= 1ULL << BAYO2_PRO_B;
+    } else {
+        /* Positional mapping: Circle = A (right), Cross = B (bottom). */
+        if (raw & SCE_PAD_BTN_CIRCLE) b |= 1ULL << BAYO2_PRO_A;
+        if (raw & SCE_PAD_BTN_CROSS)  b |= 1ULL << BAYO2_PRO_B;
+    }
     if (raw & SCE_PAD_BTN_TRIANGLE) b |= 1ULL << BAYO2_PRO_X;
     if (raw & SCE_PAD_BTN_SQUARE)   b |= 1ULL << BAYO2_PRO_Y;
     if (raw & SCE_PAD_BTN_L3)       b |= 1ULL << BAYO2_PRO_STICK_L;
@@ -397,9 +403,22 @@ static void build_pad_state_locked(Bayo2PadSlot *slot, uint64_t now_ns, NnPadSta
     uint32_t raw_buttons = slot->state.buttons;
     process_chords_locked(slot, now_ns, &raw_buttons);
 
-    out->buttons = map_dualsense_buttons(raw_buttons, slot->state.l2, slot->state.r2);
-    normalize_stick(slot->state.lx, slot->state.ly, &out->lx, &out->ly);
-    normalize_stick(slot->state.rx, slot->state.ry, &out->rx, &out->ry);
+    if (menu_is_open != NULL && menu_is_open()) {
+        if (slot->slot_player == 0 && bayo2_ps5_hud_process_pad != NULL) {
+            (void)bayo2_ps5_hud_process_pad(raw_buttons, now_ns);
+        }
+        raw_buttons = 0u;
+        out->buttons = 0u;
+        out->lx = 0;
+        out->ly = 0;
+        out->rx = 0;
+        out->ry = 0;
+    } else {
+        const int swap_confirm = (bayo2_ps5_hud_swap_confirm != NULL) ? (bayo2_ps5_hud_swap_confirm() != 0) : 0;
+        out->buttons = map_dualsense_buttons(raw_buttons, slot->state.l2, slot->state.r2, swap_confirm);
+        normalize_stick(slot->state.lx, slot->state.ly, &out->lx, &out->ly);
+        normalize_stick(slot->state.rx, slot->state.ry, &out->rx, &out->ry);
+    }
     out->wired = 0;
     out->has_motion = slot->motion_enabled ? 1 : 0;
 
@@ -648,7 +667,7 @@ int nnpad_selftest(const NnHidHooks *h) {
 }
 
 int bayo2_ps5_pad_menu_open(void) {
-    return atomic_load_explicit(&g_menu_open, memory_order_acquire);
+    return (menu_is_open != NULL && menu_is_open()) ? 1 : 0;
 }
 
 int bayo2_ps5_pad_hud_enabled(void) {
