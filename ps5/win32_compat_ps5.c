@@ -234,6 +234,23 @@ void port_ps5_klog_signal_safe(const char *msg) {
 
 static volatile int g_housekeeping_done = 0;
 
+static void *bayo2_exit_watchdog_thread(void *arg) {
+    (void)arg;
+    const char *root = port_ps5_data_root();
+    char exit_flag[320];
+    snprintf(exit_flag, sizeof(exit_flag), "%s/exit.flag", root);
+    for (;;) {
+        struct stat st;
+        if (stat(exit_flag, &st) == 0) {
+            (void)unlink(exit_flag);
+            (void)sceSystemServiceLoadExec("exit", NULL);
+            _exit(0);
+        }
+        usleep(250000u);
+    }
+    return NULL;
+}
+
 void bayo2_ps5_startup_housekeeping(void) {
     int expected = 0;
     if (!__atomic_compare_exchange_n(&g_housekeeping_done, &expected, 1, 0, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE)) {
@@ -245,6 +262,15 @@ void bayo2_ps5_startup_housekeeping(void) {
     snprintf(exit_flag, sizeof(exit_flag), "%s/exit.flag", root);
     snprintf(verbose_flag, sizeof(verbose_flag), "%s/verbose.flag", root);
     (void)unlink(exit_flag);
+    {
+        pthread_t wth;
+        pthread_attr_t wa;
+        pthread_attr_init(&wa);
+        pthread_attr_setdetachstate(&wa, PTHREAD_CREATE_DETACHED);
+        pthread_attr_setstacksize(&wa, 256u * 1024u);
+        (void)pthread_create(&wth, &wa, bayo2_exit_watchdog_thread, NULL);
+        pthread_attr_destroy(&wa);
+    }
 
     struct stat st;
     const char *env_verbose = getenv("BAYO2_VERBOSE");
