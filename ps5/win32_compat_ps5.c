@@ -2769,7 +2769,61 @@ void RtlCaptureContext(CONTEXT *c) {
     c->Rbp = c->Rsp;
 }
 
+/* ---- minimal POSIX fnmatch() (absent from PS5 libSceLibcInternal.so) ---- */
+int fnmatch(const char *pattern, const char *string, int flags) {
+    int nocase = (flags & 0x10) != 0; /* FNM_CASEFOLD */
+    const char *p = pattern, *s = string;
+    const char *star_p = NULL, *star_s = NULL;
+    while (*s) {
+        if (*p == '*') {
+            star_p = ++p;
+            star_s = s;
+        } else if (*p == '?' ||
+                   (nocase ? (((*p >= 'A' && *p <= 'Z') ? (*p + 32) : *p) ==
+                              ((*s >= 'A' && *s <= 'Z') ? (*s + 32) : *s))
+                           : (*p == *s))) {
+            p++;
+            s++;
+        } else if (star_p) {
+            p = star_p;
+            s = ++star_s;
+        } else {
+            return 1; /* FNM_NOMATCH */
+        }
+    }
+    while (*p == '*') {
+        p++;
+    }
+    return *p ? 1 : 0;
+}
+
 /* ---- memory counters (psapi.h) ---- */
+__attribute__((weak)) int port_mem_query_arena(PortPs5Arena *out) {
+    if (!out) {
+        return 0;
+    }
+    memset(out, 0, sizeof *out);
+    uint64_t total = (uint64_t)sceKernelGetDirectMemorySize();
+    out->dmem_total_bytes = total;
+    out->dmem_free_bytes = total;
+    out->dmem_largest_bytes = total;
+    out->fmem_free_bytes = 512ULL * 1024ULL * 1024ULL;
+    out->free_ranges = 1u;
+    out->floor_mb = 220u;
+    out->floor_ok = (total >= (uint64_t)out->floor_mb * 1024ULL * 1024ULL) ? 1 : 0;
+    return 1;
+}
+
+__attribute__((weak)) int port_mem_query_heap(PortPs5HeapInfo *out) {
+    if (!out) {
+        return 0;
+    }
+    memset(out, 0, sizeof *out);
+    out->arenas = 1u;
+    out->segments = 1u;
+    return 1;
+}
+
 BOOL GetProcessMemoryInfo(HANDLE p, PROCESS_MEMORY_COUNTERS *pmc, DWORD cb) {
     (void)p;
     if (!pmc || cb < sizeof(DWORD) * 2) {

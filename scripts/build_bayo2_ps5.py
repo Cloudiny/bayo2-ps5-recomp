@@ -512,14 +512,17 @@ def _stage_upstream_workspace(
                         target_item.symlink_to(item, target_is_directory=True)
                 else:
                     if not target_item.exists():
-                        target_item.symlink_to(item)
+                        if item.suffix == ".py":
+                            shutil.copy2(item, target_item)
+                        else:
+                            target_item.symlink_to(item)
             if name == "runtime":
                 gen_dst = dst_child / "gen"
                 gen_dst.mkdir(parents=True, exist_ok=True)
                 make_gen_src = child / "gen" / "make_gen.py"
                 make_gen_dst = gen_dst / "make_gen.py"
                 if make_gen_src.is_file() and not make_gen_dst.exists():
-                    make_gen_dst.symlink_to(make_gen_src)
+                    shutil.copy2(make_gen_src, make_gen_dst)
                 if va_mode == "w3" and stage_inc is not None and (stage_inc / "hostrt.h").is_file():
                     w3_dst = dst_child / "hostrt.h"
                     if w3_dst.is_symlink() or w3_dst.exists():
@@ -735,7 +738,7 @@ def link_and_sign_fself(
     opus_objs = sorted(str(p) for p in (kit / "obj").glob("opus_*.o"))
 
     app_syms_map = work_root / "bayo2_app_symbols.map"
-    _write_if_changed(app_syms_map, "{\n    local:\n        _Zn*;\n        _Zd*;\n};\n")
+    _write_if_changed(app_syms_map, "{\n    local:\n        *;\n};\n")
 
     link_args = (
         [

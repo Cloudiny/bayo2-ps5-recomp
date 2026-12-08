@@ -10,6 +10,7 @@
 
 #ifdef __PROSPERO__
 
+#include <limits.h>
 #include <pthread.h>
 #include <stddef.h>
 #include <stdint.h>
@@ -18,6 +19,10 @@
 #include <time.h>
 #include <unistd.h>
 #include <ps5platform/libc.h>
+
+#ifndef PATH_MAX
+#define PATH_MAX 4096
+#endif
 
 #ifdef __cplusplus
 extern "C" {

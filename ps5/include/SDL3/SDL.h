@@ -200,11 +200,22 @@ typedef struct SDL_DisplayMode {
 
 #define SDL_WINDOW_FULLSCREEN         0x0000000000000001ULL
 #define SDL_WINDOW_HIDDEN             0x0000000000000008ULL
+#define SDL_WINDOW_BORDERLESS         0x0000000000000010ULL
 #define SDL_WINDOW_RESIZABLE          0x0000000000000020ULL
 #define SDL_WINDOW_MINIMIZED          0x0000000000000040ULL
 #define SDL_WINDOW_INPUT_FOCUS        0x0000000000000200ULL
 #define SDL_WINDOW_HIGH_PIXEL_DENSITY 0x0000000000002000ULL
+#define SDL_WINDOW_ALWAYS_ON_TOP      0x0000000000010000ULL
 #define SDL_WINDOW_VULKAN             0x0000000010000000ULL
+
+#define SDL_HINT_NO_SIGNAL_HANDLERS "SDL_NO_SIGNAL_HANDLERS"
+
+typedef struct SDL_Rect {
+    int x;
+    int y;
+    int w;
+    int h;
+} SDL_Rect;
 
 const char * SDLCALL SDL_GetCurrentVideoDriver(void);
 SDL_DisplayID SDLCALL SDL_GetDisplayForWindow(SDL_Window *window);
@@ -222,6 +233,31 @@ bool SDLCALL SDL_GetWindowSizeInPixels(SDL_Window *window, int *w, int *h);
 bool SDLCALL SDL_SetWindowFullscreenMode(SDL_Window *window, const SDL_DisplayMode *mode);
 bool SDLCALL SDL_SetWindowFullscreen(SDL_Window *window, bool fullscreen);
 bool SDLCALL SDL_SyncWindow(SDL_Window *window);
+
+static inline SDL_DisplayID SDL_GetPrimaryDisplay(void) { return (SDL_DisplayID)1u; }
+static inline bool SDL_GetDisplayBounds(SDL_DisplayID displayID, SDL_Rect *rect) {
+    if (!rect) return false;
+    const SDL_DisplayMode *m = SDL_GetDesktopDisplayMode(displayID);
+    rect->x = 0;
+    rect->y = 0;
+    rect->w = m ? m->w : 1920;
+    rect->h = m ? m->h : 1080;
+    return true;
+}
+static inline bool SDL_GetWindowPosition(SDL_Window *window, int *x, int *y) {
+    (void)window;
+    if (x) *x = 0;
+    if (y) *y = 0;
+    return true;
+}
+static inline bool SDL_GetWindowSize(SDL_Window *window, int *w, int *h) {
+    return SDL_GetWindowSizeInPixels(window, w, h);
+}
+static inline bool SDL_SetWindowTitle(SDL_Window *window, const char *title) {
+    (void)window; (void)title; return true;
+}
+static inline bool SDL_MinimizeWindow(SDL_Window *window) { (void)window; return true; }
+static inline bool SDL_RestoreWindow(SDL_Window *window) { (void)window; return true; }
 
 /* ---- Mouse, keyboard, scancodes ---- */
 
@@ -242,6 +278,18 @@ typedef Uint16 SDL_Keymod;
 #define SDL_BUTTON_RIGHT  3
 #define SDL_BUTTON_X1     4
 #define SDL_BUTTON_X2     5
+#define SDL_BUTTON_MASK(X) (1u << ((X) - 1))
+
+static inline const bool *SDL_GetKeyboardState(int *numkeys) {
+    static const bool k_empty[512] = {0};
+    if (numkeys) *numkeys = 512;
+    return k_empty;
+}
+static inline SDL_MouseButtonFlags SDL_GetMouseState(float *x, float *y) {
+    if (x) *x = 0.0f;
+    if (y) *y = 0.0f;
+    return 0u;
+}
 
 bool SDLCALL SDL_SetWindowRelativeMouseMode(SDL_Window *window, bool enabled);
 
@@ -304,6 +352,7 @@ typedef enum SDL_Scancode {
     SDL_SCANCODE_LALT = 226,
     SDL_SCANCODE_RCTRL = 228,
     SDL_SCANCODE_RSHIFT = 229,
+    SDL_SCANCODE_RALT = 230,
     SDL_SCANCODE_COUNT = 512
 } SDL_Scancode;
 
@@ -314,8 +363,10 @@ SDL_Keycode SDLCALL SDL_GetKeyFromScancode(SDL_Scancode scancode, SDL_Keymod mod
 typedef enum SDL_EventType {
     SDL_EVENT_QUIT = 0x100,
     SDL_EVENT_DISPLAY_CURRENT_MODE_CHANGED = 0x156,
+    SDL_EVENT_WINDOW_MOVED = 0x205,
     SDL_EVENT_WINDOW_RESIZED = 0x206,
     SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED = 0x207,
+    SDL_EVENT_WINDOW_MINIMIZED = 0x209,
     SDL_EVENT_WINDOW_RESTORED = 0x20B,
     SDL_EVENT_WINDOW_FOCUS_GAINED = 0x20E,
     SDL_EVENT_WINDOW_FOCUS_LOST = 0x20F,
@@ -430,6 +481,38 @@ Uint32 SDLCALL SDL_RegisterEvents(int numevents);
 bool SDLCALL SDL_PushEvent(SDL_Event *event);
 bool SDLCALL SDL_WaitEventTimeout(SDL_Event *event, Sint32 timeoutMS);
 void SDLCALL SDL_PumpEvents(void);
+
+static inline bool SDL_PollEvent(SDL_Event *event) {
+    return SDL_WaitEventTimeout(event, 0);
+}
+
+#define SDL_MESSAGEBOX_ERROR       0x00000010u
+#define SDL_MESSAGEBOX_WARNING     0x00000020u
+#define SDL_MESSAGEBOX_INFORMATION 0x00000040u
+#define SDL_MESSAGEBOX_BUTTON_RETURNKEY_DEFAULT 0x00000001u
+#define SDL_MESSAGEBOX_BUTTON_ESCAPEKEY_DEFAULT 0x00000002u
+
+typedef struct SDL_MessageBoxButtonData {
+    Uint32 flags;
+    int buttonID;
+    const char *text;
+} SDL_MessageBoxButtonData;
+
+typedef struct SDL_MessageBoxData {
+    Uint32 flags;
+    SDL_Window *window;
+    const char *title;
+    const char *message;
+    int numbuttons;
+    const SDL_MessageBoxButtonData *buttons;
+    const void *colorScheme;
+} SDL_MessageBoxData;
+
+static inline bool SDL_ShowMessageBox(const SDL_MessageBoxData *messageboxdata, int *buttonid) {
+    (void)messageboxdata;
+    if (buttonid) *buttonid = 0;
+    return true;
+}
 
 #ifdef __cplusplus
 }
