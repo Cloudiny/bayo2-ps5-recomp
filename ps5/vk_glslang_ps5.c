@@ -283,5 +283,33 @@ int ssbu_glsl_to_spirv(int stage, const char *src, uint32_t **words, size_t *cou
                  "B2SPACK1: shader miss (hash=0x%016llx stage=%d)",
                  (unsigned long long)hash64, stage);
     }
+    {
+        static pthread_mutex_t s_miss_mu = PTHREAD_MUTEX_INITIALIZER;
+        static uint32_t s_miss_logged = 0;
+        pthread_mutex_lock(&s_miss_mu);
+        if (s_miss_logged < 128u) {
+            const char *root = (port_ps5_data_root != NULL) ? port_ps5_data_root() : "/data/" PORT_DATA_SLUG;
+            char mpath[512];
+            snprintf(mpath, sizeof(mpath), "%s/logs/shader_misses.log", root);
+            FILE *mf = fopen(mpath, s_miss_logged == 0u ? "w" : "a");
+            if (mf) {
+                fprintf(mf, "=== MISS #%u stage=%d hash=0x%016llx len=%zu ===\n",
+                        s_miss_logged, stage, (unsigned long long)hash64, strlen(src));
+                /* Log layout(location=...) lines to identify int_attrs / force_out immediately */
+                const char *p = src;
+                while ((p = strstr(p, "layout(location")) != NULL) {
+                    const char *eol = strchr(p, '\n');
+                    size_t ln = eol ? (size_t)(eol - p) : strlen(p);
+                    if (ln > 160) ln = 160;
+                    fwrite(p, 1, ln, mf);
+                    fputc('\n', mf);
+                    p += ln;
+                }
+                fclose(mf);
+            }
+            ++s_miss_logged;
+        }
+        pthread_mutex_unlock(&s_miss_mu);
+    }
     return 0;
 }
