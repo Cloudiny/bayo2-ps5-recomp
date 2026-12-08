@@ -110,6 +110,7 @@ PS5_REQUIRED_C_SOURCES: tuple[str, ...] = (
 PS5_OPTIONAL_HUD_CPP_SOURCES: tuple[str, ...] = (
     "ps5/hud_menu_ps5.cpp",
     "ps5/panel_blend_ps5.cpp",
+    "ps5/overlay_present_ps5.cpp",
     "ps5/framegen_ps5.cpp",
 )
 

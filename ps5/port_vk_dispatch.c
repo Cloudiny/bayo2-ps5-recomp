@@ -1847,6 +1847,12 @@ VKAPI_ATTR VkResult VKAPI_CALL vkCreateDescriptorUpdateTemplate(VkDevice device,
     return fn ? fn(device, pCreateInfo, pAllocator, pDescriptorUpdateTemplate) : VK_ERROR_EXTENSION_NOT_PRESENT;
 }
 
+extern void bayo2_ps5_overlay_on_create_device(VkPhysicalDevice phys, VkDevice dev, const VkDeviceCreateInfo *ci) __attribute__((weak));
+extern void bayo2_ps5_overlay_on_destroy_device(VkDevice dev) __attribute__((weak));
+extern void bayo2_ps5_overlay_on_create_swapchain(VkDevice dev, const VkSwapchainCreateInfoKHR *ci, VkSwapchainKHR sc) __attribute__((weak));
+extern void bayo2_ps5_overlay_on_destroy_swapchain(VkDevice dev, VkSwapchainKHR sc) __attribute__((weak));
+extern VkResult bayo2_ps5_overlay_present(VkQueue queue, const VkPresentInfoKHR *pPresentInfo, PFN_vkQueuePresentKHR real_present) __attribute__((weak));
+
 VKAPI_ATTR VkResult VKAPI_CALL vkCreateDevice(VkPhysicalDevice physicalDevice, const VkDeviceCreateInfo* pCreateInfo, const VkAllocationCallbacks* pAllocator, VkDevice* pDevice) {
     uint64_t cur_gen = __atomic_load_n(&g_port_vk_inst_gen, __ATOMIC_ACQUIRE);
     uint64_t cached_gen = __atomic_load_n(&s_gen_vkCreateDevice, __ATOMIC_ACQUIRE);
@@ -1873,6 +1879,9 @@ VKAPI_ATTR VkResult VKAPI_CALL vkCreateDevice(VkPhysicalDevice physicalDevice, c
         __atomic_store_n(&g_port_vk_get_dev_proc, gdpa, __ATOMIC_RELEASE);
         __atomic_store_n(&g_port_vk_device, *pDevice, __ATOMIC_RELEASE);
         __atomic_add_fetch(&g_port_vk_dev_gen, 1u, __ATOMIC_ACQ_REL);
+        if (bayo2_ps5_overlay_on_create_device) {
+            bayo2_ps5_overlay_on_create_device(physicalDevice, *pDevice, pCreateInfo);
+        }
     }
     return vr;
 }
@@ -2125,7 +2134,14 @@ VKAPI_ATTR VkResult VKAPI_CALL vkCreateSwapchainKHR(VkDevice device, const VkSwa
             __atomic_store_n(&s_gen_vkCreateSwapchainKHR, cur_gen, __ATOMIC_RELEASE);
         }
     }
-    return fn ? fn(device, pCreateInfo, pAllocator, pSwapchain) : VK_ERROR_EXTENSION_NOT_PRESENT;
+    if (!fn) {
+        return VK_ERROR_EXTENSION_NOT_PRESENT;
+    }
+    VkResult vr = fn(device, pCreateInfo, pAllocator, pSwapchain);
+    if (vr == VK_SUCCESS && pSwapchain && *pSwapchain != VK_NULL_HANDLE && bayo2_ps5_overlay_on_create_swapchain) {
+        bayo2_ps5_overlay_on_create_swapchain(device, pCreateInfo, *pSwapchain);
+    }
+    return vr;
 }
 
 VKAPI_ATTR void VKAPI_CALL vkDestroyBuffer(VkDevice device, VkBuffer buffer, const VkAllocationCallbacks* pAllocator) {
@@ -2252,6 +2268,9 @@ VKAPI_ATTR void VKAPI_CALL vkDestroyDevice(VkDevice device, const VkAllocationCa
                                  : NULL;
     if (__builtin_expect(!fn, 0)) {
         fn = (PFN_vkDestroyDevice)port_vk_resolve_device("vkDestroyDevice", device);
+    }
+    if (bayo2_ps5_overlay_on_destroy_device) {
+        bayo2_ps5_overlay_on_destroy_device(device);
     }
     if (fn) {
         fn(device, pAllocator);
@@ -2508,6 +2527,9 @@ VKAPI_ATTR void VKAPI_CALL vkDestroySwapchainKHR(VkDevice device, VkSwapchainKHR
             __atomic_store_n(&s_pfn_vkDestroySwapchainKHR, fn, __ATOMIC_RELEASE);
             __atomic_store_n(&s_gen_vkDestroySwapchainKHR, cur_gen, __ATOMIC_RELEASE);
         }
+    }
+    if (bayo2_ps5_overlay_on_destroy_swapchain) {
+        bayo2_ps5_overlay_on_destroy_swapchain(device, swapchain);
     }
     if (fn) { fn(device, swapchain, pAllocator); }
 }
@@ -3513,7 +3535,9 @@ VKAPI_ATTR VkResult VKAPI_CALL vkQueuePresentKHR(VkQueue queue, const VkPresentI
             __atomic_store_n(&s_gen_vkQueuePresentKHR, cur_gen, __ATOMIC_RELEASE);
         }
     }
-    VkResult res = fn ? fn(queue, pPresentInfo) : VK_ERROR_EXTENSION_NOT_PRESENT;
+    VkResult res = fn
+        ? (bayo2_ps5_overlay_present ? bayo2_ps5_overlay_present(queue, pPresentInfo, fn) : fn(queue, pPresentInfo))
+        : VK_ERROR_EXTENSION_NOT_PRESENT;
     if ((res == VK_SUCCESS || res == VK_SUBOPTIMAL_KHR) && port_fg_bridge_note_frame) {
         port_fg_bridge_note_frame(__atomic_add_fetch(&g_port_vk_present_frames, 1u, __ATOMIC_RELAXED));
     }

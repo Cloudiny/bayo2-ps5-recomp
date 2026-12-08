@@ -56,22 +56,25 @@ constexpr uint32_t kBtnR1 = 0x00000800u;
 constexpr uint32_t kBtnCircle = 0x00002000u;
 constexpr uint32_t kBtnCross = 0x00004000u;
 
-/* Sapphire Blue & Moonlit Silver palette (RGBA8) */
+/* Bayonetta 2 Sapphire Blue, Moonlit Gold & Silver palette (RGBA8) */
 struct Rgba {
     uint8_t r, g, b, a;
 };
 
-constexpr Rgba kSapphireDarkTop{0x07, 0x11, 0x26, 0xec};
-constexpr Rgba kSapphireDarkBot{0x03, 0x08, 0x14, 0xf2};
-constexpr Rgba kSapphireBright{0x4d, 0xa6, 0xff, 0xff};
-constexpr Rgba kSapphireCore{0x1e, 0x6b, 0xff, 0xff};
-constexpr Rgba kSapphireDeep{0x10, 0x35, 0x73, 0xff};
-constexpr Rgba kCyanAura{0x00, 0xd4, 0xff, 0xff};
-constexpr Rgba kSilverBright{0xe8, 0xf1, 0xff, 0xff};
-constexpr Rgba kSilverMoonlit{0xb4, 0xc6, 0xe0, 0xff};
-constexpr Rgba kSilverFrost{0xd0, 0xde, 0xf2, 0xff};
+constexpr Rgba kSapphireDarkTop{0x06, 0x10, 0x28, 0xec};
+constexpr Rgba kSapphireDarkBot{0x02, 0x06, 0x14, 0xf2};
+constexpr Rgba kSapphireBright{0x4b, 0xa8, 0xff, 0xff};
+constexpr Rgba kSapphireCore{0x1a, 0x75, 0xff, 0xff};
+constexpr Rgba kSapphireDeep{0x0e, 0x33, 0x75, 0xff};
+constexpr Rgba kCyanAura{0x00, 0xc8, 0xff, 0xff};
+constexpr Rgba kMoonGoldBright{0xff, 0xe0, 0x7d, 0xff};
+constexpr Rgba kMoonGoldCore{0xf5, 0xc5, 0x42, 0xff};
+constexpr Rgba kMoonGoldDeep{0xb8, 0x86, 0x1b, 0xff};
+constexpr Rgba kSilverBright{0xf0, 0xf6, 0xff, 0xff};
+constexpr Rgba kSilverMoonlit{0xb8, 0xcc, 0xe6, 0xff};
+constexpr Rgba kSilverFrost{0xd4, 0xe2, 0xf5, 0xff};
 constexpr Rgba kCrimson{0xe8, 0x3f, 0x6f, 0xff};
-constexpr Rgba kMutedSig{0x7f, 0x94, 0xb5, 0xd0};
+constexpr Rgba kMutedSig{0x88, 0x9e, 0xc0, 0xd4};
 
 inline float clamp01(float v) { return v < 0.0f ? 0.0f : (v > 1.0f ? 1.0f : v); }
 
@@ -742,17 +745,17 @@ void render_hud_locked() {
             float bcov = clamp01(0.55f - bd);
             if (bcov > 0.0f) {
                 float tx = static_cast<float>(x) / static_cast<float>(W);
-                Rgba edge = lerp_rgba(kSilverBright, kSapphireBright, clamp01(tx * 1.3f));
+                Rgba edge = lerp_rgba(kMoonGoldBright, kSapphireBright, clamp01(tx * 1.25f));
                 edge.a = static_cast<uint8_t>(235.0f * bcov);
                 blend_px(g_rgba_draw, W, H, static_cast<int>(x), static_cast<int>(y), edge);
             }
         }
     }
 
-    draw_diamond(g_rgba_draw, W, H, 20.0f, cy, 5.5f, kSilverBright, kCyanAura);
+    draw_diamond(g_rgba_draw, W, H, 20.0f, cy, 5.5f, kMoonGoldBright, kSapphireCore);
 
-    draw_text(g_rgba_draw, W, H, 34, 15, 2, "BAYO2", kSilverBright, 2);
-    fill_rect_blend(g_rgba_draw, W, H, 104, 12, 1, 20, {0x4d, 0xa6, 0xff, 0x88});
+    draw_text(g_rgba_draw, W, H, 34, 15, 2, "BAYO2", kMoonGoldBright, 2);
+    fill_rect_blend(g_rgba_draw, W, H, 104, 12, 1, 20, {0xf5, 0xc5, 0x42, 0x88});
 
     const char *res_tag = kResOpts[std::clamp(g_boot_res_idx, 0, kResCount - 1)].hud_label;
     draw_text(g_rgba_draw, W, H, 114, 15, 2, res_tag, kSilverMoonlit, 2);
@@ -826,19 +829,19 @@ void render_menu_locked() {
             float r_in = std::fabs(d_in + 0.55f) - 0.55f;
             if (r_in < 0.7f) {
                 float icov = clamp01(0.55f - r_in);
-                Rgba silver = lerp_rgba(kSilverMoonlit, kSilverBright, 1.0f - std::fabs(tx - 0.5f) * 1.4f);
-                silver.a = static_cast<uint8_t>(185.0f * icov);
-                blend_px(g_rgba_draw, W, H, static_cast<int>(x), static_cast<int>(y), silver);
+                Rgba gold_fil = lerp_rgba(kMoonGoldDeep, kMoonGoldBright, 1.0f - std::fabs(tx - 0.5f) * 1.4f);
+                gold_fil.a = static_cast<uint8_t>(205.0f * icov);
+                blend_px(g_rgba_draw, W, H, static_cast<int>(x), static_cast<int>(y), gold_fil);
             }
         }
     }
 
-    draw_diamond(g_rgba_draw, W, H, pad + 20.0f, pad + 20.0f, 3.8f, kSilverBright, kSapphireBright);
-    draw_diamond(g_rgba_draw, W, H, W - pad - 20.0f, pad + 20.0f, 3.8f, kSilverBright, kSapphireBright);
-    draw_diamond(g_rgba_draw, W, H, pad + 20.0f, H - pad - 20.0f, 3.8f, kSilverBright, kSapphireBright);
-    draw_diamond(g_rgba_draw, W, H, W - pad - 20.0f, H - pad - 20.0f, 3.8f, kSilverBright, kSapphireBright);
+    draw_diamond(g_rgba_draw, W, H, pad + 20.0f, pad + 20.0f, 3.8f, kMoonGoldBright, kSapphireBright);
+    draw_diamond(g_rgba_draw, W, H, W - pad - 20.0f, pad + 20.0f, 3.8f, kMoonGoldBright, kSapphireBright);
+    draw_diamond(g_rgba_draw, W, H, pad + 20.0f, H - pad - 20.0f, 3.8f, kMoonGoldBright, kSapphireBright);
+    draw_diamond(g_rgba_draw, W, H, W - pad - 20.0f, H - pad - 20.0f, 3.8f, kMoonGoldBright, kSapphireBright);
 
-    /* 2. Sapphire Twin-Crescent Seal Header Crest */
+    /* 2. Sapphire & Moonlit Gold Twin-Crescent Seal Header Crest */
     draw_sapphire_lunar_seal(g_rgba_draw, W, H, cx, 72.0f, 36.0f, 0.92f);
 
     const char *title = "BAYO2";
@@ -847,7 +850,7 @@ void render_menu_locked() {
 
     const char *sub = "SAPPHIRE PS5 CONTROL DECK";
     int sw = measure_text(sub, 1, 3);
-    draw_text(g_rgba_draw, W, H, static_cast<int>(cx) - sw / 2, 142, 1, sub, kSilverMoonlit, 3, true);
+    draw_text(g_rgba_draw, W, H, static_cast<int>(cx) - sw / 2, 142, 1, sub, kMoonGoldBright, 3, true);
 
     char perf[24];
     std::snprintf(perf, sizeof(perf), "%.1f FPS", g_fps_value);
@@ -880,11 +883,11 @@ void render_menu_locked() {
         if (sel) {
             Rgba row_l = is_exit ? Rgba{0x4b, 0x10, 0x2a, 0xd8} : Rgba{0x13, 0x3b, 0x7d, 0xdc};
             Rgba row_r = is_exit ? Rgba{0x22, 0x08, 0x16, 0x90} : Rgba{0x0b, 0x1f, 0x45, 0x90};
-            Rgba row_b = is_exit ? kCrimson : kSapphireBright;
+            Rgba row_b = is_exit ? kCrimson : kMoonGoldCore;
             draw_round_pill(g_rgba_draw, W, H, 38.0f, static_cast<float>(ry), static_cast<float>(W - 76), 40.0f, 8.0f,
-                            row_l, row_r, row_b, 1.2f);
+                            row_l, row_r, row_b, 1.3f);
             draw_diamond(g_rgba_draw, W, H, 52.0f, static_cast<float>(ry + 20), 4.8f,
-                         is_exit ? kCrimson : kSilverBright, is_exit ? kCrimson : kCyanAura);
+                         is_exit ? kCrimson : kMoonGoldBright, is_exit ? kCrimson : kSapphireCore);
         } else {
             draw_round_pill(g_rgba_draw, W, H, 38.0f, static_cast<float>(ry), static_cast<float>(W - 76), 40.0f, 8.0f,
                             {0x09, 0x18, 0x36, 0x66}, {0x06, 0x10, 0x24, 0x44}, {0x38, 0x6f, 0xb8, 0x38}, 1.0f);
