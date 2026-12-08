@@ -297,10 +297,13 @@ void bayo2_ps5_startup_housekeeping(void) {
     } else {
         int devnull = open("/dev/null", O_WRONLY | O_CLOEXEC);
         if (devnull >= 0) {
+            (void)dup2(devnull, STDOUT_FILENO);
             (void)dup2(devnull, STDERR_FILENO);
-            if (devnull != STDERR_FILENO) {
+            if (devnull != STDOUT_FILENO && devnull != STDERR_FILENO) {
                 close(devnull);
             }
+            (void)freopen("/dev/null", "w", stdout);
+            (void)freopen("/dev/null", "w", stderr);
         }
     }
 
@@ -340,6 +343,9 @@ void bayo2_ps5_startup_housekeeping(void) {
     }
     if (!getenv("SSBU_VK_FLASHLOG")) {
         setenv("SSBU_VK_FLASHLOG", "0", 0);
+    }
+    if (!getenv("SSBU_VOLUME")) {
+        setenv("SSBU_VOLUME", "100", 0);
     }
     if (!getenv("SSBU_FONTS")) {
         if (stat("/app0/sysdata/fonts", &st) == 0 && S_ISDIR(st.st_mode)) {
