@@ -408,7 +408,7 @@ static int atomic_write_file(const char *path, const void *buf, size_t len) {
     return 1;
 }
 
-static int run_one_job(const PrewarmJob *j) {
+static int run_one_job_ex(const PrewarmJob *j, int expand_variants) {
     MxIn in;
     MxOut out;
     memset(&in, 0, sizeof(in));
@@ -450,44 +450,119 @@ static int run_one_job(const PrewarmJob *j) {
         return 0;
     }
 
+    const uint32_t int_dep = out.int_dep;
     const size_t glsl_len = strlen(out.glsl);
     const uint64_t hash64 = b2_fnv1a_64(out.glsl, glsl_len);
+    int compiled_base = 0;
     if (!seen_insert(hash64, (uint32_t)j->stage)) {
         free(out.glsl);
         atomic_fetch_add(&g_skipped, 1);
-        return 1;
-    }
+        compiled_base = 1;
+    } else {
+        if (g_dump_glsl) {
+            char gpath[1152];
+            snprintf(gpath, sizeof(gpath), "%s/%016llx_%d.glsl", g_out_dir, (unsigned long long)hash64, j->stage);
+            (void)atomic_write_file(gpath, out.glsl, glsl_len);
+        }
 
-    if (g_dump_glsl) {
-        char gpath[1152];
-        snprintf(gpath, sizeof(gpath), "%s/%016llx_%d.glsl", g_out_dir, (unsigned long long)hash64, j->stage);
-        (void)atomic_write_file(gpath, out.glsl, glsl_len);
-    }
+        uint32_t *words = NULL;
+        size_t nwords = 0;
+        char err[512];
+        int ok = compile_glsl_to_spirv(j->stage, out.glsl, &words, &nwords, err, sizeof(err));
+        free(out.glsl);
+        if (!ok || !words || !validate_spirv_words(words, nwords)) {
+            fprintf(stderr, "[prewarm] spirv compile/validate failed (hash=%016llx stage=%d): %s\n",
+                    (unsigned long long)hash64, j->stage, err);
+            free(words);
+            atomic_fetch_add(&g_failed, 1);
+            return 0;
+        }
 
-    uint32_t *words = NULL;
-    size_t nwords = 0;
-    char err[512];
-    int ok = compile_glsl_to_spirv(j->stage, out.glsl, &words, &nwords, err, sizeof(err));
-    free(out.glsl);
-    if (!ok || !words || !validate_spirv_words(words, nwords)) {
-        fprintf(stderr, "[prewarm] spirv compile/validate failed (hash=%016llx stage=%d): %s\n",
-                (unsigned long long)hash64, j->stage, err);
+        char spath[1152];
+        snprintf(spath, sizeof(spath), "%s/%016llx_%d.spv", g_out_dir, (unsigned long long)hash64, j->stage);
+        int wrote = atomic_write_file(spath, words, nwords * sizeof(uint32_t));
         free(words);
-        atomic_fetch_add(&g_failed, 1);
-        return 0;
+        if (!wrote) {
+            fprintf(stderr, "[prewarm] failed writing %s\n", spath);
+            atomic_fetch_add(&g_failed, 1);
+            return 0;
+        }
+        atomic_fetch_add(&g_compiled, 1);
+        compiled_base = 1;
     }
 
-    char spath[1152];
-    snprintf(spath, sizeof(spath), "%s/%016llx_%d.spv", g_out_dir, (unsigned long long)hash64, j->stage);
-    int wrote = atomic_write_file(spath, words, nwords * sizeof(uint32_t));
-    free(words);
-    if (!wrote) {
-        fprintf(stderr, "[prewarm] failed writing %s\n", spath);
-        atomic_fetch_add(&g_failed, 1);
-        return 0;
+    /* Automatically expand integer attribute/texture specialization variants (e.g. skinned
+     * character bone indices uvec4/ivec4) and fragment screen_scale=1 variants. */
+    if (expand_variants && compiled_base &&
+        j->int_attrs == 0 && j->sint_attrs == 0 &&
+        j->int_tex == 0 && j->sint_tex == 0 &&
+        j->force_out == 0 && j->screen_scale == 0) {
+        if ((j->stage == MX_VERTEX || j->stage == MX_FRAGMENT) && int_dep != 0) {
+            uint32_t bits[32];
+            int nbits = 0;
+            for (int b = 0; b < 32; ++b) {
+                if (int_dep & (1u << b)) {
+                    bits[nbits++] = (1u << b);
+                }
+            }
+            if (nbits <= 3) {
+                int total = 1;
+                for (int k = 0; k < nbits; ++k) total *= 3;
+                for (int comb = 1; comb < total; ++comb) {
+                    uint32_t imask = 0, smask = 0;
+                    int tmp = comb;
+                    for (int k = 0; k < nbits; ++k) {
+                        int d = tmp % 3;
+                        tmp /= 3;
+                        if (d == 1) {
+                            imask |= bits[k];
+                        } else if (d == 2) {
+                            imask |= bits[k];
+                            smask |= bits[k];
+                        }
+                    }
+                    PrewarmJob vj = *j;
+                    if (j->stage == MX_VERTEX) {
+                        vj.int_attrs = imask;
+                        vj.sint_attrs = smask;
+                    } else {
+                        vj.int_tex = imask;
+                        vj.sint_tex = smask;
+                    }
+                    (void)run_one_job_ex(&vj, 0);
+                }
+            } else {
+                PrewarmJob vj = *j;
+                if (j->stage == MX_VERTEX) {
+                    vj.int_attrs = int_dep; vj.sint_attrs = 0;
+                    (void)run_one_job_ex(&vj, 0);
+                    vj.int_attrs = int_dep; vj.sint_attrs = int_dep;
+                    (void)run_one_job_ex(&vj, 0);
+                    for (int k = 0; k < nbits; ++k) {
+                        vj.int_attrs = bits[k]; vj.sint_attrs = 0;
+                        (void)run_one_job_ex(&vj, 0);
+                        vj.int_attrs = bits[k]; vj.sint_attrs = bits[k];
+                        (void)run_one_job_ex(&vj, 0);
+                    }
+                } else {
+                    vj.int_tex = int_dep; vj.sint_tex = 0;
+                    (void)run_one_job_ex(&vj, 0);
+                    vj.int_tex = int_dep; vj.sint_tex = int_dep;
+                    (void)run_one_job_ex(&vj, 0);
+                }
+            }
+        }
+        if (j->stage == MX_FRAGMENT) {
+            PrewarmJob vj = *j;
+            vj.screen_scale = 1;
+            (void)run_one_job_ex(&vj, 0);
+        }
     }
-    atomic_fetch_add(&g_compiled, 1);
     return 1;
+}
+
+static int run_one_job(const PrewarmJob *j) {
+    return run_one_job_ex(j, 1);
 }
 
 static void enqueue_job(const PrewarmJob *src) {
