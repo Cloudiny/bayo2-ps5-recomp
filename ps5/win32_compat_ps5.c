@@ -327,10 +327,14 @@ void bayo2_ps5_startup_housekeeping(void) {
         setenv("SSBU_MODS", buf, 0);
     }
     if (!getenv("SSBU_TRACE")) {
-        snprintf(buf, sizeof(buf), "%s/logs", root);
-        (void)mkdir(buf, 0777);
-        snprintf(buf, sizeof(buf), "%s/logs/boot_trace.txt", root);
-        setenv("SSBU_TRACE", buf, 0);
+        if (verbose) {
+            snprintf(buf, sizeof(buf), "%s/logs", root);
+            (void)mkdir(buf, 0777);
+            snprintf(buf, sizeof(buf), "%s/logs/boot_trace.txt", root);
+            setenv("SSBU_TRACE", buf, 0);
+        } else {
+            setenv("SSBU_TRACE", "/dev/null", 0);
+        }
     }
     if (!getenv("SSBU_VK_PRESENT")) {
         setenv("SSBU_VK_PRESENT", "fifo", 0);
