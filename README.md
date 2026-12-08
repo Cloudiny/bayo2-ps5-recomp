@@ -4,6 +4,7 @@
 [![Upstream: K0NL/B2recomp](https://img.shields.io/badge/Upstream-K0NL%2FB2recomp-2585ff.svg)](https://github.com/K0NL/B2recomp)
 [![Target: PlayStation 5 (RADV NAVI21)](https://img.shields.io/badge/Target-PS5%20Fat%2FSlim%2FPro%20(RADV%20NAVI21)-00439C.svg)](docs/ps5_vk_caps.json)
 [![Title ID: PPSA99205](https://img.shields.io/badge/PS5%20Title%20ID-PPSA99205-5cc8ff.svg)](port_config.json)
+[![Cloudiny PS5 Recomp Hub](https://img.shields.io/badge/More%20PS5%20Ports-cloudiny.github.io-f5c542.svg)](https://cloudiny.github.io)
 
 Native PlayStation 5 (Fat / Slim / Pro) static recompilation port and cross-platform Desktop Builder (**Linux AppImage & Offline Windows x64 WSL2 ZIP**) for **Bayonetta 2 (Nintendo Switch v1.2 / `v131072`)**, built on [`K0NL/B2recomp`](https://github.com/K0NL/B2recomp).
 
@@ -14,14 +15,15 @@ Native PlayStation 5 (Fat / Slim / Pro) static recompilation port and cross-plat
 ## Release v0.1.0 Highlights
 
 - **100% Self-Contained Pipeline:** Fresh clones bundle `third_party/upstream/` (`K0NL/B2recomp`), offline Maxwell-to-GLSL-to-SPIR-V shader prewarm (`scripts/prepare_bayo2_shaders.py`, `B2SPACK1` `shader-cache.pack`), `tools/ufs2tool/`, `tools/nxshader/`, `tools/nup/`, and procedural 4K `BC7_UNORM` artwork generation. Only the open-source `ps5-kit-v1` SDK (`ps5-kit-v1.tar.zst`) is shipped separately in the `ps5-kit-v1` release.
-- **Native 1440p–4K @ 60 FPS + Optional 2X FrameGen:**
-  - **`1440p` (`2560x1440`) Standard (Default)**, **`1080p` (`1920x1080`) Minimum**, and **`4K` (`3840x2160`)**, plus optional **2X RDNA2 FrameGen** (`frame_gen = fsr3`), selectable live in the in-game Sapphire PS5 Control Deck (`L1+R1+Options`).
-  - **Configurable 5-Position + OFF FPS HUD:** Defaults to **Top-Right** (`top_right`), switchable live to Top-Left, Bottom-Left, Bottom-Right, or OFF (`bayo2.ini` `fps_hud` / `fps_hud_pos`).
+- **Native 1440p–4K @ 60 FPS (No FrameGen Needed):**
+  - **`1440p` (`2560x1440`) Standard (Default)**, **`1080p` (`1920x1080`) Minimum**, and **`4K` (`3840x2160`)**, selectable live in the in-game Sapphire & Moonlit Gold PS5 Control Deck (`Touchpad + Options`) with cutscene-safe native pause and audio mute.
+  - **26,299 Offline Prewarmed SPIR-V Shaders:** Auto-expands `int_dep` skinned vertex variants and cross-BNSH `force_out` combinations for zero shader-compile stalls across Prologue, Chapter 1 Noatun, and beyond.
+  - **Configurable 6-Position + OFF FPS HUD (`L3 + R3`):** Defaults to **Top-Right** (`top_right`), switchable live to Top-Left, Top-Center, Top-Right, Bottom-Left, Bottom-Right, or OFF (`bayo2.ini` `fps_hud` / `fps_hud_pos`).
   - **1 GiB Flexible Memory & Non-Mutating Build:** Lifts and compiles `third_party/upstream/` cleanly inside `<work_root>` without modifying vendored upstream sources (`scripts/build_bayo2_ps5.py`).
-- **4-Page Sapphire & Moonlit Silver Builder (`△ / □ / ○ / ✕`):**
-  - `△` **Build & Shaders:** Decrypted-only dump selector, resolution/FPS/HUD/FrameGen presets, offline `B2SPACK1` SPIR-V shader pack (`shader-cache.pack`), and ShadowMountPlus `.ffpkg` packer (dynamic UFS2 `-i` inodes).
+- **4-Page Sapphire & Moonlit Gold Builder (`△ / □ / ○ / ✕`):**
+  - `△` **Build & Shaders:** Decrypted-only dump selector, resolution/FPS/HUD presets, offline `B2SPACK1` SPIR-V shader pack (`shader-cache.pack`), and all-in-one ShadowMountPlus `.ffpkg` packer (dynamic UFS2 `-i` inodes).
   - `□` **PS5 Layout & Art:** Custom cover/logo 4K `BC7_UNORM` DDS generator (`pic0.dds` / `pic1.dds` + `icon0.png`) and live `/app0` / `/data` folder tree preview.
-  - `○` **Mods (RomFS):** Stage and validate local RomFS mod packs into `<mod>/romfs/` (ExeFS/DLL/ReShade blocked) and upload or remove mods over FTP.
+  - `○` **Mods (GameBanana ID 6745 + Local RomFS):** Browse & install GameBanana mods directly (including auto-staged Timo654 DualShock 4 button prompts) or stage local RomFS mod packs.
   - `✕` **Deploy to PS5:** Passive FTP upload across `/mnt/ext1`, `/data`, `/mnt/ext0`, and `/mnt/usb0` with strict save protection locking `user/save*`, `users.txt`, and `saves/`.
 
 ---
