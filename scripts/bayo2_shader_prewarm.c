@@ -496,7 +496,16 @@ static int run_one_job_ex(const PrewarmJob *j, int expand_variants) {
     if (expand_variants && compiled_base &&
         j->int_attrs == 0 && j->sint_attrs == 0 &&
         j->int_tex == 0 && j->sint_tex == 0 &&
-        j->force_out == 0 && j->screen_scale == 0) {
+        j->screen_scale == 0) {
+        if (j->force_out != 0) {
+            if (j->stage == MX_VERTEX && int_dep != 0) {
+                PrewarmJob vj = *j;
+                vj.int_attrs = int_dep;
+                vj.sint_attrs = 0;
+                (void)run_one_job_ex(&vj, 0);
+            }
+            return 1;
+        }
         if ((j->stage == MX_VERTEX || j->stage == MX_FRAGMENT) && int_dep != 0) {
             uint32_t bits[32];
             int nbits = 0;
@@ -638,6 +647,8 @@ static void scan_bnsh_block(const uint8_t *base, size_t max_len) {
                 continue;
             }
             const uint8_t *prog = base + prog_off;
+            PrewarmJob pair_vs, pair_fs;
+            int has_pair_vs = 0, has_pair_fs = 0;
             for (int st = 0; st < 6; ++st) {
                 uint64_t code_off = rd64(prog + soff[st]);
                 if (code_off == 0 || code_off + 0x40 > fsz) {
@@ -688,8 +699,33 @@ static void scan_bnsh_block(const uint8_t *base, size_t max_len) {
                         job.cdata = (uint8_t *)(uintptr_t)(dat + cdata_off);
                         job.cdata_size = cdata_size;
                     }
+                    if (s == MX_VERTEX) { pair_vs = job; has_pair_vs = 1; }
+                    else if (s == MX_FRAGMENT) { pair_fs = job; has_pair_fs = 1; }
                 }
                 enqueue_job(&job);
+            }
+            /* If this BNSH program pairs VS + FS where FS reads attributes VS omits,
+             * prewarm the force_out = fs.in_attr & ~vs.out_attr vertex variant too. */
+            if (has_pair_vs && has_pair_fs) {
+                MxIn vin, fin;
+                MxOut vout, fout;
+                memset(&vin, 0, sizeof(vin)); memset(&vout, 0, sizeof(vout));
+                memset(&fin, 0, sizeof(fin)); memset(&fout, 0, sizeof(fout));
+                vin.stage = MX_VERTEX; vin.code = pair_vs.code; vin.code_len = (int)pair_vs.code_len;
+                vin.cdata = pair_vs.cdata; vin.cdata_size = pair_vs.cdata_size; vin.target = 1;
+                fin.stage = MX_FRAGMENT; fin.code = pair_fs.code; fin.code_len = (int)pair_fs.code_len;
+                fin.cdata = pair_fs.cdata; fin.cdata_size = pair_fs.cdata_size; fin.target = 1;
+                fin.binding_base = 40; fin.ssbo_base = 60; fin.tex_base = 40; fin.image_base = 72; fin.wmask_binding = 78;
+                if (mx_translate(&vin, &vout) && mx_translate(&fin, &fout)) {
+                    uint32_t need = fout.in_attr & ~vout.out_attr;
+                    if (need != 0) {
+                        PrewarmJob fjob = pair_vs;
+                        fjob.force_out = need;
+                        enqueue_job(&fjob);
+                    }
+                }
+                free(vout.glsl);
+                free(fout.glsl);
             }
             break;
         }
@@ -843,6 +879,79 @@ static void mkdir_p(const char *dir) {
     mkdir(tmp, 0755);
 }
 
+/* Collect all unique fragment in_attr masks across separate BNSH containers and
+ * enqueue cross-BNSH vertex force_out variants (1-bit and 2-bit superset matches). */
+static void expand_cross_bnsh_force_out(void) {
+    uint32_t fs_masks[256];
+    int nfs = 0;
+    const size_t base_njobs = g_njobs;
+    for (size_t i = 0; i < base_njobs; ++i) {
+        if (g_jobs[i].stage != MX_FRAGMENT) continue;
+        MxIn fin;
+        MxOut fout;
+        memset(&fin, 0, sizeof(fin));
+        memset(&fout, 0, sizeof(fout));
+        fin.stage = MX_FRAGMENT;
+        fin.code = g_jobs[i].code;
+        fin.code_len = (int)g_jobs[i].code_len;
+        fin.cdata = g_jobs[i].cdata;
+        fin.cdata_size = g_jobs[i].cdata_size;
+        fin.target = 1;
+        fin.binding_base = 40;
+        fin.ssbo_base = 60;
+        fin.tex_base = 40;
+        fin.image_base = 72;
+        fin.wmask_binding = 78;
+        if (mx_translate(&fin, &fout)) {
+            int seen = 0;
+            for (int k = 0; k < nfs; ++k) {
+                if (fs_masks[k] == fout.in_attr) { seen = 1; break; }
+            }
+            if (!seen && nfs < 256) {
+                fs_masks[nfs++] = fout.in_attr;
+            }
+            free(fout.glsl);
+        }
+    }
+    if (nfs == 0) return;
+
+    for (size_t i = 0; i < base_njobs; ++i) {
+        if (g_jobs[i].stage != MX_VERTEX || g_jobs[i].force_out != 0) continue;
+        MxIn vin;
+        MxOut vout;
+        memset(&vin, 0, sizeof(vin));
+        memset(&vout, 0, sizeof(vout));
+        vin.stage = MX_VERTEX;
+        vin.code = g_jobs[i].code;
+        vin.code_len = (int)g_jobs[i].code_len;
+        vin.cdata = g_jobs[i].cdata;
+        vin.cdata_size = g_jobs[i].cdata_size;
+        vin.target = 1;
+        if (!mx_translate(&vin, &vout)) continue;
+        uint32_t vs_out = vout.out_attr;
+        free(vout.glsl);
+
+        uint32_t seen_fo[256];
+        int nfo = 0;
+        for (int j = 0; j < nfs; ++j) {
+            uint32_t fo = fs_masks[j] & ~vs_out;
+            if (!fo) continue;
+            int pc = __builtin_popcount(fo);
+            if (!(pc == 1 || (pc <= 2 && (vs_out & fs_masks[j]) == vs_out))) continue;
+            int dup = 0;
+            for (int k = 0; k < nfo; ++k) {
+                if (seen_fo[k] == fo) { dup = 1; break; }
+            }
+            if (!dup && nfo < 256) {
+                seen_fo[nfo++] = fo;
+                PrewarmJob fjob = g_jobs[i];
+                fjob.force_out = fo;
+                enqueue_job(&fjob);
+            }
+        }
+    }
+}
+
 int main(int argc, char **argv) {
     const char *scan_path = NULL;
     const char *batch_path = NULL;
@@ -931,6 +1040,7 @@ int main(int argc, char **argv) {
         }
     } else if (scan_path) {
         scan_path_recursive(scan_path, 0);
+        expand_cross_bnsh_force_out();
     } else {
         fprintf(stderr,
                 "Usage: %s [--jobs N] [--dump-glsl] [--batch jobs.tsv | <scan_dir>] --out <out_dir>\n",
