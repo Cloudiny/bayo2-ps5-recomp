@@ -310,7 +310,9 @@ void bayo2_ps5_startup_housekeeping(void) {
     /* Wire B2recomp runtime environment variables & working directory for PS5. */
     char buf[512];
     if (!getenv("SSBU_ROMFS")) {
-        if (stat("/app0/romfs", &st) == 0 && S_ISDIR(st.st_mode)) {
+        if (stat("/app0/game/romfs", &st) == 0 && S_ISDIR(st.st_mode)) {
+            setenv("SSBU_ROMFS", "/app0/game/romfs", 0);
+        } else if (stat("/app0/romfs", &st) == 0 && S_ISDIR(st.st_mode)) {
             setenv("SSBU_ROMFS", "/app0/romfs", 0);
         } else {
             snprintf(buf, sizeof(buf), "%s/game/romfs", root);
@@ -323,8 +325,24 @@ void bayo2_ps5_startup_housekeeping(void) {
         setenv("SSBU_USERDATA", buf, 0);
     }
     if (!getenv("SSBU_MODS")) {
+        int has_user_mods = 0;
         snprintf(buf, sizeof(buf), "%s/mods", root);
-        setenv("SSBU_MODS", buf, 0);
+        DIR *md = opendir(buf);
+        if (md != NULL) {
+            struct dirent *de;
+            while ((de = readdir(md)) != NULL) {
+                if (de->d_name[0] != '.') {
+                    has_user_mods = 1;
+                    break;
+                }
+            }
+            closedir(md);
+        }
+        if (!has_user_mods && stat("/app0/mods", &st) == 0 && S_ISDIR(st.st_mode)) {
+            setenv("SSBU_MODS", "/app0/mods", 0);
+        } else {
+            setenv("SSBU_MODS", buf, 0);
+        }
     }
     if (!getenv("SSBU_TRACE")) {
         if (verbose) {

@@ -145,6 +145,15 @@ def build_ffpkg(
             ]
             (stage_dir / INI_NAME).write_text("\n".join(ini_lines) + "\n", encoding="utf-8")
 
+        for app0_extra in ("main.elf", "sdk.elf", "main.npdm"):
+            extra_src = title_dir / app0_extra
+            if extra_src.is_file():
+                _link_or_copy(extra_src, stage_dir / app0_extra)
+
+        sysdata_src = title_dir / "sysdata"
+        if sysdata_src.is_dir():
+            _link_or_copy_tree(sysdata_src, stage_dir / "sysdata")
+
         n_ex = _link_or_copy_tree(game_dir / "exefs", stage_dir / "game" / "exefs")
 
         resolved_romfs_bin = (
@@ -187,7 +196,7 @@ def build_ffpkg(
                 log(f"[ffpkg] Bundled offline shader pack: {pack.name} ({pack.stat().st_size / (1024**2):.1f} MiB)")
 
         mods_src = title_dir / "mods"
-        if (mods_src / "manifest.tsv").is_file():
+        if mods_src.is_dir() and any(mods_src.iterdir()):
             n_mods = _link_or_copy_tree(mods_src, stage_dir / "mods")
             log(f"[ffpkg] Bundled RomFS overlay mods/ ({n_mods} files, DualSense prompts)")
 
