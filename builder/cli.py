@@ -534,7 +534,11 @@ def run_build_pipeline(
     # Stage runtime ELF/NPDM payloads and open-source fallback font into title_dir
     work_root = title_dir / ".work"
     for elf_name in ("main.elf", "sdk.elf"):
-        for cand in (work_root / elf_name, work_root / "upstream_work" / "runtime" / elf_name):
+        for cand in (
+            work_root / "upstream_work" / "targets" / "exefs" / elf_name,
+            work_root / elf_name,
+            work_root / "upstream_work" / "runtime" / elf_name,
+        ):
             if cand.is_file():
                 dst = title_dir / elf_name
                 if not dst.is_file() or dst.stat().st_size != cand.stat().st_size:
@@ -568,6 +572,8 @@ def run_build_pipeline(
             str(exefs_dir),
             "--out",
             str(resolved_shaders_dir),
+            "--build-dir",
+            str(work_root / "shader-prewarm"),
         ]
         _run_logged(shader_cmd, cwd=sub_cwd, env=env, log_cb=log_cb)
         pack_src = resolved_shaders_dir / "shader-cache.pack"

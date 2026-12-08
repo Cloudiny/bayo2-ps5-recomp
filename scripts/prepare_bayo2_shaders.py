@@ -510,14 +510,15 @@ def prepare_bayo2_shaders(
     out_dir: Path = DEFAULT_OUT_DIR,
     variants_tsv: Path = DEFAULT_VARIANTS_TSV,
     jobs: int = 8,
-    build_dir: Path = DEFAULT_BUILD_DIR,
+    build_dir: Path | None = None,
 ) -> dict[str, Any]:
     """Full offline pipeline: CPKs + exefs/main + variants TSV -> SPIR-V -> B2SPACK1."""
     out_dir.mkdir(parents=True, exist_ok=True)
     spv_dir = out_dir / "spv"
     spv_dir.mkdir(parents=True, exist_ok=True)
     variants = load_variants_tsv(variants_tsv)
-    prewarm_bin = compile_prewarm_tool(build_dir)
+    resolved_build_dir = build_dir if build_dir is not None else (out_dir / ".prewarm-build")
+    prewarm_bin = compile_prewarm_tool(resolved_build_dir)
 
     with tempfile.TemporaryDirectory(prefix="bayo2_bnsh_") as tmp_stage:
         stage_dir = Path(tmp_stage)
@@ -554,6 +555,7 @@ def main(argv: list[str] | None = None) -> int:
         help="Metadata-only shader variants TSV",
     )
     ap.add_argument("--pack-only", type=Path, default=None, help="Pack existing <16hex>_<stage>.spv directory")
+    ap.add_argument("--build-dir", type=Path, default=None, help="Writable directory for host prewarm tool")
     ap.add_argument("--jobs", type=int, default=8, help="Parallel prewarm worker threads")
     args = ap.parse_args(argv)
 
@@ -573,6 +575,7 @@ def main(argv: list[str] | None = None) -> int:
         out_dir=args.out,
         variants_tsv=args.variants,
         jobs=args.jobs,
+        build_dir=args.build_dir,
     )
     print(json.dumps(report, indent=2))
     return 0
