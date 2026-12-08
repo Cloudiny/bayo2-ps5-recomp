@@ -1573,19 +1573,11 @@ static int ensure_unit_backed_locked(uint64_t unit_addr, VmBlock *blk, int is_ww
     memset(tmp, 0, (size_t)VM_UNIT_64K);
     (void)sceKernelMunmap(tmp, (size_t)VM_UNIT_64K);
 
-    uint32_t hp0 = unit_idx << 2;
-    int prot0 = hw_prot_for_16k_locked(blk, hp0, is_ww);
-    int uniform = 1;
-    for (uint32_t k = 1u; k < 4u; ++k) {
-        if (hw_prot_for_16k_locked(blk, hp0 + k, is_ww) != prot0) {
-            uniform = 0;
-            break;
-        }
-    }
-    int map_prot = uniform ? prot0 : 0;
+    /* Always map with HW_PROT_RW so PS5 VM max_protection allows later sceKernelMprotect upgrades
+     * (e.g., write-watch RO -> RW on first write or decommit NONE -> RW). */
     void *va = (void *)(uintptr_t)unit_addr;
     rc = sceKernelMapDirectMemory(
-        &va, (size_t)VM_UNIT_64K, map_prot, PS5_KERNEL_MAP_FIXED,
+        &va, (size_t)VM_UNIT_64K, HW_PROT_RW, PS5_KERNEL_MAP_FIXED,
         phys, (size_t)VM_UNIT_64K
     );
     if (rc != 0 || (uint64_t)(uintptr_t)va != unit_addr) {
@@ -1593,9 +1585,7 @@ static int ensure_unit_backed_locked(uint64_t unit_addr, VmBlock *blk, int is_ww
         return 0;
     }
     blk->dmem_off[unit_idx] = phys;
-    if (!uniform) {
-        sync_hw_prot_locked(unit_addr, unit_addr + VM_UNIT_64K);
-    }
+    sync_hw_prot_locked(unit_addr, unit_addr + VM_UNIT_64K);
     return 1;
 }
 
