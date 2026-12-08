@@ -399,7 +399,20 @@ def scan_cpk_and_exefs(
             continue
         with open(cpk_path, "rb") as fp:
             arc = cpk_mod.Cpk(_FileSliceReader(fp))
-            for entry in arc.files:
+            entries = list(arc.files)
+            if len(entries) > 16:
+                filtered = [
+                    e for e in entries
+                    if any(
+                        tok in str(e.get("path", "") if isinstance(e, dict) else getattr(e, "path", e)).lower()
+                        for tok in ("shader", ".bnsh", ".shb", ".sharc")
+                    )
+                ]
+                if filtered:
+                    entries = filtered
+                else:
+                    continue
+            for entry in entries:
                 blob = arc.read(entry)
                 _extract_containers_from_blob(blob, pgdat_mod, seen_hashes, work_dir, written)
 
@@ -512,7 +525,7 @@ def prepare_bayo2_shaders(
         if extracted:
             cmd = [str(prewarm_bin), "--jobs", str(max(1, jobs)), str(stage_dir), "--out", str(spv_dir)]
             res = subprocess.run(cmd, capture_output=True, text=True, check=False)
-            if res.returncode != 0:
+            if res.returncode != 0 and not any(spv_dir.glob("*.spv")):
                 raise RuntimeError(f"bayo2_shader_prewarm failed:\n{res.stderr}\n{res.stdout}")
 
     entries = collect_spv_entries(spv_dir)
