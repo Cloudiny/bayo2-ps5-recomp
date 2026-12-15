@@ -20,6 +20,7 @@ from builder import (
     DATA_SLUG,
     DEFAULT_FPS_CAP,
     DEFAULT_HUD_POS,
+    DEFAULT_PS_PROMPTS_MOD,
     DEFAULT_RES,
     GAMEBANANA_GAME_ID,
     GITHUB_REPO,
@@ -63,6 +64,7 @@ from builder.gamebanana import (
     GameBananaModDetail,
     GameBananaPage,
     download_and_stage_mod,
+    ensure_default_ps_prompts_mod,
     fetch_categories,
     fetch_image_bytes,
     fetch_mod_detail,
@@ -2867,6 +2869,12 @@ def _build_qt_classes() -> Any:
                 resolved_prompts_dir = self._resolve_prompts_dir(title_dir, layout)
 
                 if os.name == "nt" and wsl_backend is not None:
+                    if DEFAULT_PS_PROMPTS_MOD is not None:
+                        ensure_default_ps_prompts_mod(
+                            title_dir / "mods",
+                            spec=DEFAULT_PS_PROMPTS_MOD,
+                            progress_cb=emit,
+                        )
                     ffpkg_target = (title_dir.parent / f"{TITLE_ID}.ffpkg") if use_ffpkg else None
                     built = wsl_backend.run_wsl_build(
                         game_dir=game_source,
@@ -2877,7 +2885,7 @@ def _build_qt_classes() -> Any:
                         fps_hud=fps_hud,
                         fps_hud_pos=hud_pos,
                         storage_root=self._storage_root,
-                        include_prompts=True,
+                        include_prompts=False,
                         prompts_layout=layout,
                         include_shaders=include_shaders,
                         cover_image=artwork_opts.cover_image,

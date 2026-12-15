@@ -497,7 +497,12 @@ def _extract_archive(archive: Path, dest: Path) -> None:
         _safe_extract_zip(archive, dest)
         return
 
-    tool = shutil.which("7z") or shutil.which("7za") or shutil.which("bsdtar")
+    tool = (
+        shutil.which("7z")
+        or shutil.which("7za")
+        or shutil.which("bsdtar")
+        or (shutil.which("tar") if os.name == "nt" else None)
+    )
     if not tool:
         raise IncompatibleModError(
             f"Archive {archive.name!r} requires 7z or bsdtar on PATH to unpack."

@@ -93,3 +93,37 @@ def test_make_windows_builder_synthetic_zip(tmp_path: Path, monkeypatch: pytest.
     assert f"{APP_NAME}/distlib-LICENSE.txt" in names
     assert f"{APP_NAME}/runtime/python314._pth" in names
     assert f"{APP_NAME}/project/port_config.json" in names
+
+
+def test_gamebanana_extract_archive_uses_windows_tar_fallback(tmp_path: Path, monkeypatch) -> None:
+    from builder import gamebanana
+
+    archive = tmp_path / "bayo2_switch_ds4.7z"
+    archive.write_bytes(b"7z-dummy")
+    dest = tmp_path / "out"
+    captured: list[list[str]] = []
+
+    monkeypatch.setattr(gamebanana.os, "name", "nt")
+    monkeypatch.setattr(
+        gamebanana.shutil,
+        "which",
+        lambda name: r"C:\Windows\System32\tar.exe" if name == "tar" else None,
+    )
+
+    class _Proc:
+        returncode = 0
+        stdout = ""
+        stderr = ""
+
+    def _fake_run(cmd, **_kw):
+        captured.append(list(cmd))
+        return _Proc()
+
+    monkeypatch.setattr(gamebanana.subprocess, "run", _fake_run)
+    gamebanana._extract_archive(archive, dest)
+    assert captured == [[r"C:\Windows\System32\tar.exe", "-xf", str(archive), "-C", str(dest)]]
+
+
+def test_wsl_entry_defaults_include_prompts_false() -> None:
+    src = (Path(__file__).resolve().parents[1] / "builder" / "wsl_entry.py").read_text(encoding="utf-8")
+    assert 'options.get("include_prompts", False)' in src

@@ -183,7 +183,7 @@ def dispatch(action: str, options: dict[str, Any]) -> Any:
     prompts_layout = str(options.get("prompts_layout", "western"))
     storage_root = str(options.get("storage_root", "/mnt/ext1"))
     include_shaders = bool(options.get("include_shaders", True))
-    include_prompts = bool(options.get("include_prompts", True))
+    include_prompts = bool(options.get("include_prompts", False))
     out_ffpkg = options.get("out_ffpkg") or options.get("ffpkg_out")
 
     def _log_build(line: str) -> None:
