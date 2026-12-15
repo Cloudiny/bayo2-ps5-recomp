@@ -550,6 +550,7 @@ def run_build_pipeline(
     font_dst = title_dir / "sysdata" / "fonts" / "nintendo_udsg-r_std_003.ttf"
     if not font_dst.is_file():
         for font_cand in (
+            PROJECT_ROOT / "builder" / "assets" / "DejaVuSans.ttf",
             Path("/usr/share/fonts/noto/NotoSans-Regular.ttf"),
             Path("/usr/share/fonts/truetype/noto/NotoSans-Regular.ttf"),
             Path("/usr/share/fonts/TTF/DejaVuSans.ttf"),
@@ -559,6 +560,11 @@ def run_build_pipeline(
                 font_dst.parent.mkdir(parents=True, exist_ok=True)
                 shutil.copy2(font_cand, font_dst)
                 break
+    if not font_dst.is_file():
+        raise FileNotFoundError(
+            f"Missing fallback TrueType font for PS5 sysdata/fonts ({font_dst}); "
+            "expected bundled builder/assets/DejaVuSans.ttf."
+        )
 
     xlate_id_hex: str | None = None
     if include_shaders and romfs_dir.is_dir():

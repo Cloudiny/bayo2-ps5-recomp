@@ -70,7 +70,7 @@ SIZE_SKIP_MIN_BYTES = 65536  # 64 KiB
 TITLE_ARTWORK_PATHS: frozenset[str] = frozenset(
     f"{root}/homebrew/{TITLE_ID}/sce_sys/{name}"
     for root in SUPPORTED_STORAGE_ROOTS
-    for name in ("icon0.png", "pic0.dds", "pic1.dds")
+    for name in ("icon0.png", "icon0.dds", "pic0.dds", "pic1.dds")
 )
 RUNTIME_BUILD_PATHS: frozenset[str] = frozenset(
     f"{root}/homebrew/{TITLE_ID}/eboot.bin" for root in SUPPORTED_STORAGE_ROOTS
@@ -566,9 +566,9 @@ def _build_full_upload_plan(
         title_dir / "sce_sys" / "pic1.dds"
     ).is_file()
     art_names = (
-        ("icon0.png", "pic0.dds", "pic1.dds")
+        ("icon0.png", "icon0.dds", "pic0.dds", "pic1.dds")
         if has_dds_covers
-        else ("icon0.png", "pic0.png", "pic1.png", "pic0.dds", "pic1.dds")
+        else ("icon0.png", "icon0.dds", "pic0.png", "pic1.png", "pic0.dds", "pic1.dds")
     )
     for art_name in art_names:
         art_path = title_dir / "sce_sys" / art_name

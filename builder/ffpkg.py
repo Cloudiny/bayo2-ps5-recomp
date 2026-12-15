@@ -129,7 +129,7 @@ def build_ffpkg(
         log(f"[ffpkg] Staging all-in-one /app0 tree -> {stage_dir} ...")
         _link_or_copy(title_dir / "eboot.bin", stage_dir / "eboot.bin")
         _link_or_copy(title_dir / "sce_module" / "libc.prx", stage_dir / "sce_module" / "libc.prx")
-        for sname in ("param.json", "icon0.png", "pic0.dds", "pic1.dds"):
+        for sname in ("param.json", "icon0.png", "icon0.dds", "pic0.dds", "pic1.dds"):
             sp = title_dir / "sce_sys" / sname
             if sp.is_file():
                 _link_or_copy(sp, stage_dir / "sce_sys" / sname)

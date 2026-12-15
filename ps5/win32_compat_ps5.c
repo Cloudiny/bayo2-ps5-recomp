@@ -238,6 +238,7 @@ static volatile int g_housekeeping_done = 0;
 static void *bayo2_exit_watchdog_thread(void *arg) {
     (void)arg;
     const char *root = port_ps5_data_root();
+    (void)mkdir(root, 0777);
     char exit_flag[320];
     snprintf(exit_flag, sizeof(exit_flag), "%s/exit.flag", root);
     for (;;) {
@@ -261,6 +262,7 @@ void bayo2_ps5_startup_housekeeping(void) {
      * and the Control Center transitions out of the launching/splash state. */
     (void)sceSystemServiceHideSplashScreen();
     const char *root = port_ps5_data_root();
+    (void)mkdir(root, 0777);
     char exit_flag[320];
     char verbose_flag[320];
     snprintf(exit_flag, sizeof(exit_flag), "%s/exit.flag", root);
@@ -1090,7 +1092,11 @@ BOOL CloseHandle(HANDLE h) {
 void ExitProcess(UINT code) {
     {
         const char *root = port_ps5_data_root();
+        char ldir[352];
         char cpath[384];
+        (void)mkdir(root, 0777);
+        snprintf(ldir, sizeof(ldir), "%s/logs", root);
+        (void)mkdir(ldir, 0777);
         snprintf(cpath, sizeof(cpath), "%s/logs/bayo2_crash.log", root);
         int cfd = open(cpath, O_WRONLY | O_CREAT | O_APPEND | O_CLOEXEC, 0666);
         if (cfd >= 0) {

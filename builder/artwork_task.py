@@ -51,7 +51,7 @@ def generate_artwork(
         emit(45, "[art] Encoding two 4K BC7 DDS backgrounds...")
         generate_ps5_home_dds(staging, options=opts)
         emit(90, "[art] Publishing generated artwork...")
-        names = ("icon0.png", "pic0.dds", "pic1.dds")
+        names = ("icon0.png", "icon0.dds", "pic0.dds", "pic1.dds")
         for name in names:
             if not (staging / name).is_file() or not (staging / name).stat().st_size:
                 raise RuntimeError(f"Missing generated artwork: {name}")
