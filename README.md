@@ -6,7 +6,7 @@
 [![Title ID: PPSA99205](https://img.shields.io/badge/PS5%20Title%20ID-PPSA99205-5cc8ff.svg)](port_config.json)
 [![Cloudiny PS5 Recomp Hub](https://img.shields.io/badge/More%20PS5%20Ports-cloudiny.github.io-f5c542.svg)](https://cloudiny.github.io)
 
-Native PlayStation 5 (Fat / Slim / Pro) static recompilation port and cross-platform Desktop Builder (**Linux AppImage & Offline Windows x64 WSL2 ZIP**) for **Bayonetta 2 (Nintendo Switch v1.2 / `v131072`)**, built on [`K0NL/B2recomp`](https://github.com/K0NL/B2recomp).
+Native PlayStation 5 (Fat / Slim / Pro) static recompilation port and cross-platform Desktop Builder (**Linux `.AppImage` & Windows 10/11 via [`PS5RecompHub`](https://github.com/Cloudiny/ps5-recomp-windows)**) for **Bayonetta 2 (Nintendo Switch v1.2 / `v131072`)**, built on [`K0NL/B2recomp`](https://github.com/K0NL/B2recomp).
 
 > **Legal Notice:** This repository contains **zero** copyrighted game files, NSO binaries, RomFS archives, encryption keys (`prod.keys` / `title.keys`), pre-compiled shaders, `eboot.bin`, or copyrighted artwork. You must supply your own legally obtained, **decrypted** Bayonetta 2 v1.2 (`exefs/` + `romfs/`) dump.
 
@@ -111,31 +111,15 @@ BAYO2_PS5_SDK_SRC=~/ps5-kit ./out/PS5Bayo2Builder-v0.1.0-linux-x64.AppImage
 .venv/bin/python scripts/build_bayo2_ps5.py --game-dir /path/to/bayo2_v1.2_decrypted --storage /mnt/ext1 --ffpkg
 ```
 
-### 3. Package Complete Offline Windows x64 WSL2 ZIP
+### 3. Desktop Builder (Linux `.AppImage` & Windows 10/11 via `PS5RecompHub`)
 
-```bash
-# Complete Offline Windows x64 Builder (PS5Bayo2Builder.exe + runtime + project + wsl-rootfs.tar + ps5-kit-v1.tar.zst)
-.venv/bin/python scripts/prepare_private_wsl_image.py --docker --out out
-.venv/bin/python scripts/make_windows_builder.py \
-  --rootfs out/wsl-rootfs.tar \
-  --rootfs-sha256 out/wsl-rootfs.tar.sha256 \
-  --package-manifest out/wsl-rootfs-packages.txt \
-  --sdk-archive out/ps5-kit-v1.tar.zst \
-  --out out/PS5Bayo2Builder-v0.1.0-windows-x64.zip
-```
+This port ships **one lightweight Linux `.AppImage`** (`~3.8 MB`) that powers **both Linux and Windows 10/11** with 100% feature parity:
 
----
+- **Windows 10 / 11 (Recommended Universal Hub):** Use the single shared offline hub **[`Cloudiny/ps5-recomp-windows`](https://github.com/Cloudiny/ps5-recomp-windows)** (`PS5RecompHub`). Enable WSL2 once (`wsl --install --no-distribution` in elevated PowerShell), extract `PS5RecompHub-v0.1.0-windows-x64.zip` once (bundles one shared isolated `PS5RecompHub-v2` WSL2 distro + verified `ps5-kit-v1` + embedded Python/PyQt6), select **`PPSA99205` — Bayonetta 2**, and click **Launch →**. It automatically downloads and SHA-256-verifies this repository's `.AppImage` and opens the native PS5 Builder GUI.
+- **Linux (`x86_64`):** Download `PS5Bayo2Builder-v0.1.0-linux-x64.AppImage` directly from [Releases](https://github.com/Cloudiny/bayo2-ps5-recomp/releases) (or launch it from [`PS5RecompHub`](https://github.com/Cloudiny/ps5-recomp-windows/releases) for Linux).
+- **ES:** En **Windows 10/11** ya no se distribuye un ZIP pesado por juego: usa el hub universal **[`Cloudiny/ps5-recomp-windows`](https://github.com/Cloudiny/ps5-recomp-windows)** (`PS5RecompHub`), selecciona **`PPSA99205` — Bayonetta 2** y presiona **Launch →** (descarga y verifica automáticamente el `.AppImage` de este repo). En **Linux**, ejecuta el `.AppImage` directamente o desde el mismo hub.
 
-## Windows 10/11 Setup & Usage (Complete Offline WSL2 Builder)
-
-1. Enable **WSL2** on Windows 10 (2004+) / Windows 11 64-bit by running in **PowerShell as Administrator**:
-   ```powershell
-   wsl --install --no-distribution
-   ```
-   Reboot if prompted and verify `wsl --status` reports Default Version `2` (Intel VT-x / AMD-V enabled in BIOS).
-2. Download and extract **all files** from `PS5Bayo2Builder-v0.1.0-windows-x64.zip` into a short writable folder (e.g., `C:\PS5Bayo2Builder\`).
-3. Launch **`PS5Bayo2Builder.exe`**. On first build or Verify Kit, the builder automatically imports its private `PS5Bayo2Builder-v2` Ubuntu 24.04 WSL2 distro under `%LOCALAPPDATA%\PS5Bayo2Builder\wsl\` along with the bundled `ps5-kit-v1` SDK — never altering personal WSL distributions.
-4. For advanced details, see [docs/windows-offline-release.md](docs/windows-offline-release.md).
+*(Per-game Windows builder ZIPs are deprecated in favor of the single shared [`Cloudiny/ps5-recomp-windows`](https://github.com/Cloudiny/ps5-recomp-windows) hub so every update to this `.AppImage` works on both Linux and Windows 10/11 automatically without duplicating WSL2/SDK bundles.)*
 
 ---
 
