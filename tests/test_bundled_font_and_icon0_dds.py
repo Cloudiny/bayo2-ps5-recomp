@@ -20,3 +20,17 @@ def test_bundled_dejavu_font_present_and_valid_ttf() -> None:
 def test_win32_compat_creates_data_root_before_subdirs() -> None:
     src = (PROJECT_ROOT / "ps5" / "win32_compat_ps5.c").read_text(encoding="utf-8")
     assert "(void)mkdir(root, 0777);" in src
+
+
+def test_vendored_vulkan_headers_define_anti_lag_and_win_stage(tmp_path: Path) -> None:
+    from scripts.build_bayo2_ps5 import stage_ps5_includes
+
+    vk_core = PROJECT_ROOT / "third_party" / "vulkan-headers" / "include" / "vulkan" / "vulkan_core.h"
+    assert vk_core.is_file(), f"Missing vendored Vulkan headers: {vk_core}"
+    txt = vk_core.read_text(encoding="utf-8", errors="ignore")
+    assert "PFN_vkAntiLagUpdateAMD" in txt
+    assert "VkAntiLagDataAMD" in txt
+
+    staged = stage_ps5_includes(tmp_path)
+    assert (staged / "vulkan").resolve() == (PROJECT_ROOT / "third_party" / "vulkan-headers" / "include" / "vulkan").resolve()
+    assert (staged / "vk_video").resolve() == (PROJECT_ROOT / "third_party" / "vulkan-headers" / "include" / "vk_video").resolve()

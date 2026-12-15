@@ -1,0 +1,6 @@
+Khronos Vulkan-Headers (v1.4.363 — C headers only: vulkan/*.h, vk_video/*.h)
+Copyright 2015-2026 The Khronos Group Inc.
+SPDX-License-Identifier: Apache-2.0 OR MIT
+
+Bundled so PS5 cross-compilation does not depend on host OS / WSL2
+libvulkan-dev header versions when compiling pre-generated vk_gen.h.

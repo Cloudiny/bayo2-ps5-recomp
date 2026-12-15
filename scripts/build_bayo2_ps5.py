@@ -184,11 +184,16 @@ def stage_ps5_includes(
     inc_root = Path(work_root) / "ps5_stage_inc"
     inc_root.mkdir(parents=True, exist_ok=True)
 
+    vk_bases = (
+        PROJECT_ROOT / "third_party" / "vulkan-headers" / "include",
+        Path("/usr/local/include"),
+        Path("/usr/include"),
+    )
     for name in ("vulkan", "vk_video"):
         sys_dir = next(
             (
                 base / name
-                for base in (Path("/usr/local/include"), Path("/usr/include"))
+                for base in vk_bases
                 if (base / name).is_dir()
             ),
             None,
