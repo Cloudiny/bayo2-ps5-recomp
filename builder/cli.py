@@ -556,24 +556,40 @@ def run_build_pipeline(
     npdm_src = exefs_dir / "main.npdm"
     if npdm_src.is_file():
         shutil.copy2(npdm_src, title_dir / "main.npdm")
-    font_dst = title_dir / "sysdata" / "fonts" / "nintendo_udsg-r_std_003.ttf"
-    if not font_dst.is_file():
-        for font_cand in (
-            PROJECT_ROOT / "builder" / "assets" / "DejaVuSans.ttf",
-            Path("/usr/share/fonts/noto/NotoSans-Regular.ttf"),
-            Path("/usr/share/fonts/truetype/noto/NotoSans-Regular.ttf"),
-            Path("/usr/share/fonts/TTF/DejaVuSans.ttf"),
-            Path("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"),
-        ):
-            if font_cand.is_file():
-                font_dst.parent.mkdir(parents=True, exist_ok=True)
-                shutil.copy2(font_cand, font_dst)
-                break
-    if not font_dst.is_file():
+    # Stage all 7 Switch shared font names expected by nnpl.c (types 0..6, including
+    # nintendo_udsg-r_std_003.ttf and nintendo_ext_003.ttf) so nn::pl::RequestSharedFontLoad
+    # never triggers report_and_exit(7) -> SIGSYS for any console language or font type.
+    fonts_dir = title_dir / "sysdata" / "fonts"
+    font_names = (
+        "nintendo_udsg-r_std_003.ttf",
+        "nintendo_udsg-r_org_zh-cn_003.ttf",
+        "nintendo_udsg-r_ext_zh-cn_003.ttf",
+        "nintendo_udjxh-db_zh-tw_003.ttf",
+        "nintendo_udsg-r_ko_003.ttf",
+        "nintendo_ext_003.ttf",
+        "nintendo_ext2_003.ttf",
+    )
+    font_src: Path | None = None
+    for font_cand in (
+        PROJECT_ROOT / "builder" / "assets" / "DejaVuSans.ttf",
+        Path("/usr/share/fonts/noto/NotoSans-Regular.ttf"),
+        Path("/usr/share/fonts/truetype/noto/NotoSans-Regular.ttf"),
+        Path("/usr/share/fonts/TTF/DejaVuSans.ttf"),
+        Path("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"),
+    ):
+        if font_cand.is_file():
+            font_src = font_cand
+            break
+    if font_src is None:
         raise FileNotFoundError(
-            f"Missing fallback TrueType font for PS5 sysdata/fonts ({font_dst}); "
+            "Missing fallback TrueType font for PS5 sysdata/fonts; "
             "expected bundled builder/assets/DejaVuSans.ttf."
         )
+    fonts_dir.mkdir(parents=True, exist_ok=True)
+    for fname in font_names:
+        fdst = fonts_dir / fname
+        if not fdst.is_file():
+            shutil.copy2(font_src, fdst)
 
     xlate_id_hex: str | None = None
     if include_shaders and romfs_dir.is_dir():

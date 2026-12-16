@@ -625,12 +625,18 @@ def _build_full_upload_plan(
         ).is_file():
             resolved_shaders = title_shaders
         if resolved_shaders is not None and resolved_shaders.is_dir():
-            extra_dirs, shader_uploads = _collect_tree_uploads(
-                resolved_shaders,
-                f"{data_root}/shader-cache",
-            )
-            dirs.extend(extra_dirs)
-            plan.extend(shader_uploads)
+            pack_file = resolved_shaders / "shader-cache.pack"
+            if pack_file.is_file():
+                # shader-cache.pack already bundles all compiled SPIR-V binaries;
+                # skip uploading 26k+ redundant loose spv/*.spv files over FTP.
+                plan.append((pack_file, _assert_writable_remote(f"{data_root}/shader-cache/shader-cache.pack")))
+            else:
+                extra_dirs, shader_uploads = _collect_tree_uploads(
+                    resolved_shaders,
+                    f"{data_root}/shader-cache",
+                )
+                dirs.extend(extra_dirs)
+                plan.extend(shader_uploads)
 
     if include_game:
         staged_game = title_dir / "game"
