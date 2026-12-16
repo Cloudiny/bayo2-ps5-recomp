@@ -513,6 +513,15 @@ def run_build_pipeline(
     if not romfs_dir.is_dir():
         romfs_dir = effective_game_dir
 
+    work_root = title_dir / ".work"
+    if include_shaders and romfs_dir.is_dir():
+        _log("Checking host shader prewarm backend (glslang / shaderc / glslangValidator)...")
+        if str(PROJECT_ROOT / "scripts") not in sys.path:
+            sys.path.insert(0, str(PROJECT_ROOT / "scripts"))
+        import prepare_bayo2_shaders
+
+        prepare_bayo2_shaders.compile_prewarm_tool(work_root / "shader-prewarm")
+
     build_script = PROJECT_ROOT / "scripts" / "build_bayo2_ps5.py"
     build_cmd = [
         sys.executable,

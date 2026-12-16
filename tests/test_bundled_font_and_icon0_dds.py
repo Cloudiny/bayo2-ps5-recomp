@@ -34,3 +34,36 @@ def test_vendored_vulkan_headers_define_anti_lag_and_win_stage(tmp_path: Path) -
     staged = stage_ps5_includes(tmp_path)
     assert (staged / "vulkan").resolve() == (PROJECT_ROOT / "third_party" / "vulkan-headers" / "include" / "vulkan").resolve()
     assert (staged / "vk_video").resolve() == (PROJECT_ROOT / "third_party" / "vulkan-headers" / "include" / "vk_video").resolve()
+
+
+def test_compile_prewarm_tool_falls_back_to_glslang_cli_on_link_failure(tmp_path: Path, monkeypatch) -> None:
+    import subprocess
+    from scripts import prepare_bayo2_shaders as pbs
+
+    orig_is_file = Path.is_file
+
+    def fake_is_file(self: Path) -> bool:
+        if str(self) == "/usr/include/glslang/Include/glslang_c_interface.h":
+            return True
+        if str(self) == "/usr/include/shaderc/shaderc.h":
+            return False
+        return orig_is_file(self)
+
+    monkeypatch.setattr(Path, "is_file", fake_is_file)
+    monkeypatch.setattr(pbs.shutil, "which", lambda name: f"/usr/bin/{name}" if name in ("clang", "glslangValidator") else None)
+
+    calls: list[list[str]] = []
+
+    def fake_run(cmd, **kwargs):
+        calls.append(list(cmd))
+        if "-lglslang" in cmd:
+            return subprocess.CompletedProcess(cmd, 1, "", "undefined reference to glslang::InitializeProcess")
+        assert "-DBAYO2_USE_GLSLANG_CLI" in cmd
+        return subprocess.CompletedProcess(cmd, 0, "", "")
+
+    monkeypatch.setattr(pbs.subprocess, "run", fake_run)
+    out = pbs.compile_prewarm_tool(out_dir=tmp_path)
+    assert out == tmp_path.resolve() / "bayo2_shader_prewarm"
+    assert len(calls) == 2
+    assert "-lglslang" in calls[0]
+    assert "-DBAYO2_USE_GLSLANG_CLI" in calls[1]

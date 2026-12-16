@@ -459,29 +459,53 @@ def compile_prewarm_tool(
         str(MX_TRANSLATE_SRC),
     ]
 
+    candidates: list[tuple[str, list[str]]] = []
     if Path("/usr/include/glslang/Include/glslang_c_interface.h").is_file():
-        cmd = base_cmd + [
-            "-lglslang",
-            "-lglslang-default-resource-limits",
-            "-lpthread",
-            "-o",
-            str(bin_path),
-        ]
-    elif Path("/usr/include/shaderc/shaderc.h").is_file():
-        cmd = base_cmd + ["-DBAYO2_USE_SHADERC", "-lshaderc_shared", "-lpthread", "-o", str(bin_path)]
-    elif shutil.which("glslangValidator"):
-        cmd = base_cmd + ["-DBAYO2_USE_GLSLANG_CLI", "-lpthread", "-o", str(bin_path)]
-    else:
-        raise RuntimeError(
-            "Host glslang C headers (/usr/include/glslang), libshaderc, or glslangValidator not found"
+        candidates.append(
+            (
+                "glslang C API",
+                base_cmd
+                + [
+                    "-lglslang",
+                    "-lglslang-default-resource-limits",
+                    "-lpthread",
+                    "-o",
+                    str(bin_path),
+                ],
+            )
+        )
+    if Path("/usr/include/shaderc/shaderc.h").is_file():
+        candidates.append(
+            (
+                "libshaderc",
+                base_cmd + ["-DBAYO2_USE_SHADERC", "-lshaderc_shared", "-lpthread", "-o", str(bin_path)],
+            )
+        )
+    if shutil.which("glslangValidator"):
+        candidates.append(
+            (
+                "glslangValidator CLI",
+                base_cmd + ["-DBAYO2_USE_GLSLANG_CLI", "-lpthread", "-o", str(bin_path)],
+            )
         )
 
-    res = subprocess.run(cmd, capture_output=True, text=True, check=False)
-    if res.returncode != 0:
+    if not candidates:
         raise RuntimeError(
-            f"Failed to compile bayo2_shader_prewarm:\nCMD: {' '.join(cmd)}\nSTDERR:\n{res.stderr}"
+            "Host glslang C headers (/usr/include/glslang), libshaderc, or glslangValidator not found. "
+            "Install 'glslang-tools' (Ubuntu/Debian) or 'glslang' (Arch/Fedora)."
         )
-    return bin_path
+
+    errors: list[str] = []
+    for label, cmd in candidates:
+        res = subprocess.run(cmd, capture_output=True, text=True, check=False)
+        if res.returncode == 0:
+            return bin_path
+        errors.append(f"[{label}] CMD: {' '.join(cmd)}\nSTDERR:\n{res.stderr.strip()}")
+
+    raise RuntimeError(
+        "Failed to compile bayo2_shader_prewarm with all available host shader backends "
+        "(install 'glslang-tools' for glslangValidator on Ubuntu/Debian):\n" + "\n\n".join(errors)
+    )
 
 
 def collect_spv_entries(spv_dir: Path) -> list[tuple[int, int, bytes]]:

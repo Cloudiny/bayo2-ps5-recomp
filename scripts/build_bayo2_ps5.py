@@ -1004,6 +1004,19 @@ def main(argv: list[str] | None = None) -> int:
         return 2
 
     work_root.mkdir(parents=True, exist_ok=True)
+
+    # Upfront host-tool preflight BEFORE the long 443-file compile (Issue #3)
+    if not args.skip_shaders:
+        import prepare_bayo2_shaders
+
+        prepare_bayo2_shaders.compile_prewarm_tool(work_root / "shader-prewarm")
+    if args.ffpkg and not shutil.which("dotnet"):
+        print(
+            "ERROR: --ffpkg requires 'dotnet' (.NET SDK) on PATH; install dotnet-sdk before building.",
+            file=sys.stderr,
+        )
+        return 1
+
     stage_inc = stage_ps5_includes(work_root, va_mode=args.va_mode)
 
     upstream_work, gen_eh_dir = run_lifter_pipeline(
