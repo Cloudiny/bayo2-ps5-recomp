@@ -13,6 +13,8 @@
   "headless": true,
   "default_res": "2560x1440",
   "default_fps_cap": 60,
+  "default_framegen": "off",
+  "default_fps_hud": true,
   "default_hud_pos": "top_right",
   "supports_framegen": false,
   "supports_fps_hud": true,

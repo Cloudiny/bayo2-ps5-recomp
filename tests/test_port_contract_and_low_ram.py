@@ -24,10 +24,14 @@ def test_port_config_headless_contract_flags() -> None:
     cfg = json.loads((PROJECT_ROOT / "port_config.json").read_text(encoding="utf-8"))
     assert cfg["has_gui"] is False
     assert cfg["headless"] is True
+    assert cfg["default_res"] == "2560x1440"
+    assert cfg["default_fps_cap"] == 60
+    assert cfg["default_framegen"] == "off"
+    assert cfg["default_fps_hud"] is True
+    assert cfg["default_hud_pos"] == "top_right"
     assert cfg["supports_framegen"] is False
     assert cfg["supports_fps_hud"] is True
     assert cfg["supports_hud_position"] is True
-    assert cfg["default_hud_pos"] == "top_right"
     assert cfg["supports_mods"] is True
     assert cfg["gamebanana_game_id"] == 6745
 
