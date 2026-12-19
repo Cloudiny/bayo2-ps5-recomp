@@ -5,6 +5,7 @@
 [![Target: PlayStation 5 (RADV NAVI21)](https://img.shields.io/badge/Target-PS5%20Fat%2FSlim%2FPro%20(RADV%20NAVI21)-00439C.svg)](docs/ps5_vk_caps.json)
 [![Title ID: PPSA99205](https://img.shields.io/badge/PS5%20Title%20ID-PPSA99205-5cc8ff.svg)](port_config.json)
 [![Cloudiny PS5 Recomp Hub](https://img.shields.io/badge/More%20PS5%20Ports-cloudiny.github.io-f5c542.svg)](https://cloudiny.github.io)
+[![Buy Me a Coffee](https://img.shields.io/badge/Buy%20Me%20a%20Coffee-optional-FFDD00?logo=buy-me-a-coffee&logoColor=black)](https://buymeacoffee.com/Cloudiny)
 
 Native PlayStation 5 (Fat / Slim / Pro) static recompilation port and cross-platform Desktop Builder (**Linux `.AppImage` & Windows 10/11 via [`PS5RecompHub`](https://github.com/Cloudiny/ps5-recomp-windows)**) for **Bayonetta 2 (Nintendo Switch v1.2 / `v131072`)**, built on [`K0NL/B2recomp`](https://github.com/K0NL/B2recomp).
 
@@ -127,3 +128,9 @@ This port ships **one lightweight Linux `.AppImage`** (`~3.8 MB`) that powers **
 
 - PS5 platform layer, Sapphire Control Deck, Desktop Builder, and packaging scripts are licensed under **GPL-3.0-or-later** ([LICENSE](LICENSE)) with **GPLv3 Section 7(b) Author Attribution** ([NOTICE](NOTICE)): the brief PS5 startup boot toast, in-game Control Deck credit (`GITHUB.COM/CLOUDINY`), and Builder repo attribution are designated as *Appropriate Legal Notices* and must be preserved in redistributed or modified builds.
 - Vendored upstream components from [`K0NL/B2recomp`](https://github.com/K0NL/B2recomp) preserve their original **GPL-3.0-or-later** notices under `third_party/upstream/LICENSE` and `third_party/upstream/NOTICE.md`; see [CREDITS.md](CREDITS.md) for full third-party attribution.
+
+---
+
+## Support (Optional)
+
+All ports and builders are 100% free and open-source. If you find this work helpful and would like to support ongoing PS5 recompilation development, you can optionally [Buy Me a Coffee](https://buymeacoffee.com/Cloudiny).
