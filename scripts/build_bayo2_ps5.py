@@ -8,6 +8,7 @@ from __future__ import annotations
 import argparse
 import ast
 import concurrent.futures
+import gc
 import json
 import os
 import re
@@ -38,6 +39,36 @@ SUPPORTED_STORAGE_ROOTS: tuple[str, ...] = ("/data", "/mnt/ext0", "/mnt/ext1", "
 SUPPORTED_VA_MODES: tuple[str, ...] = ("primary", "w3")
 
 T = TypeVar("T")
+
+
+def read_mem_available_mib(meminfo_path: Path = Path("/proc/meminfo")) -> int | None:
+    """Return live MemAvailable in MiB from /proc/meminfo, or None if unavailable."""
+    try:
+        for line in meminfo_path.read_text(encoding="ascii", errors="ignore").splitlines():
+            if line.startswith("MemAvailable:"):
+                parts = line.split()
+                if len(parts) >= 2:
+                    return int(parts[1]) // 1024
+    except (OSError, ValueError):
+        return None
+    return None
+
+
+def default_jobs(
+    *,
+    budget_mib: int = 768,
+    reserve_mib: int = 1024,
+    max_jobs: int = 24,
+    meminfo_path: Path = Path("/proc/meminfo"),
+) -> int:
+    """Compute parallel clang worker count from live MemAvailable after codegen exits (Rule 12c)."""
+    cpu_cap = max(1, min(max_jobs, os.cpu_count() or 4))
+    avail_mib = read_mem_available_mib(meminfo_path)
+    if avail_mib is None:
+        return cpu_cap
+    usable_mib = max(0, avail_mib - max(0, reserve_mib))
+    mem_cap = max(1, usable_mib // max(1, budget_mib))
+    return max(1, min(cpu_cap, mem_cap))
 
 # Fallback mirror of third_party/upstream/scripts/build_runtime.py HOST_SOURCES
 DEFAULT_UPSTREAM_HOST_SOURCES: tuple[str, ...] = (
@@ -694,6 +725,12 @@ def compile_ps5_objects(
 
     total = len(tasks)
     built: list[Path] = [obj for _, obj, _ in tasks]
+    # Rule 12c (LPT): schedule largest generated/runtime C/C++ translation units first to avoid
+    # a single-core long tail at the end of parallel clang cross-compilation.
+    scheduled_tasks = sorted(
+        tasks,
+        key=lambda item: (-(item[0].stat().st_size if item[0].is_file() else 0), item[0].name),
+    )
 
     def _compile_one(item: tuple[Path, Path, list[str]]) -> tuple[Path, int, str]:
         src, _obj, cmd = item
@@ -702,7 +739,7 @@ def compile_ps5_objects(
 
     done = 0
     with concurrent.futures.ThreadPoolExecutor(max_workers=max(1, jobs)) as pool:
-        futures = [pool.submit(_compile_one, item) for item in tasks]
+        futures = [pool.submit(_compile_one, item) for item in scheduled_tasks]
         for fut in concurrent.futures.as_completed(futures):
             src, rc, output = fut.result()
             done += 1
@@ -942,7 +979,13 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     ap.add_argument("--sdk-dir", type=Path, default=None, help="Path to ps5-kit SDK directory")
     ap.add_argument("--storage", choices=SUPPORTED_STORAGE_ROOTS, default="/data", help="PS5 writable storage root")
     ap.add_argument("--va-mode", choices=SUPPORTED_VA_MODES, default="primary", help="PS5 VA layout mode")
-    ap.add_argument("--jobs", "-j", type=int, default=min(24, os.cpu_count() or 8), help="Parallel compile/lift jobs")
+    ap.add_argument(
+        "--jobs",
+        "-j",
+        type=int,
+        default=None,
+        help="Parallel compile/lift jobs (default: auto-sized from live MemAvailable post-codegen)",
+    )
     ap.add_argument("--skip-shaders", action="store_true", help="Skip offline B2SPACK1 shader prewarm")
     ap.add_argument("--ffpkg", action="store_true", help="Pack UFS2 PPSA99205.ffpkg image via builder/ffpkg.py")
     ap.add_argument("--cover", type=Path, default=None, help="Optional cover image for 4K BC7 artwork")
@@ -957,6 +1000,7 @@ def main(argv: list[str] | None = None) -> int:
     work_root = out_dir / ".work"
 
     if args.dry_run:
+        resolved_jobs = args.jobs if args.jobs is not None else default_jobs(budget_mib=768, reserve_mib=1024)
         plan = {
             "title_id": TITLE_ID,
             "game_dir": str(args.game_dir) if args.game_dir else None,
@@ -965,7 +1009,7 @@ def main(argv: list[str] | None = None) -> int:
             "sdk_dir": str(args.sdk_dir) if args.sdk_dir else "auto",
             "storage": args.storage,
             "va_mode": args.va_mode,
-            "jobs": args.jobs,
+            "jobs": resolved_jobs,
             "skip_shaders": bool(args.skip_shaders),
             "ffpkg": bool(args.ffpkg),
             "cover": str(args.cover) if args.cover else None,
@@ -1019,13 +1063,24 @@ def main(argv: list[str] | None = None) -> int:
 
     stage_inc = stage_ps5_includes(work_root, va_mode=args.va_mode)
 
+    lift_jobs = args.jobs if args.jobs is not None else default_jobs(budget_mib=768, reserve_mib=1024)
     upstream_work, gen_eh_dir = run_lifter_pipeline(
         exefs_dir=exefs_dir,
         work_root=work_root,
-        jobs=args.jobs,
+        jobs=lift_jobs,
         stage_inc=stage_inc,
         va_mode=args.va_mode,
     )
+    gc.collect()
+
+    # Rule 12c: compute parallel clang worker count from live MemAvailable AFTER codegen exits.
+    compile_jobs = args.jobs if args.jobs is not None else default_jobs(budget_mib=768, reserve_mib=1024)
+    avail_mib = read_mem_available_mib()
+    if avail_mib is not None:
+        print(
+            f"[bayo2-ps5] Post-codegen MemAvailable={avail_mib} MiB -> clang jobs={compile_jobs}",
+            flush=True,
+        )
 
     objs = compile_ps5_objects(
         sdk_dir=sdk_dir,
@@ -1033,7 +1088,7 @@ def main(argv: list[str] | None = None) -> int:
         stage_inc=stage_inc,
         upstream_work=upstream_work,
         gen_eh_dir=gen_eh_dir,
-        jobs=args.jobs,
+        jobs=compile_jobs,
         va_mode=args.va_mode,
     )
 
@@ -1058,7 +1113,7 @@ def main(argv: list[str] | None = None) -> int:
             romfs_dir=romfs_dir,
             exefs_dir=exefs_dir,
             out_dir=shader_cache_dir,
-            jobs=args.jobs,
+            jobs=compile_jobs,
             build_dir=work_root / "shader-prewarm",
         )
 

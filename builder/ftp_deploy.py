@@ -653,6 +653,13 @@ def _build_full_upload_plan(
             plan.append(
                 (staged_romfs_bin, _assert_writable_remote(f"{data_root}/game/romfs/romfs.bin"))
             )
+        elif (staged_game / "romfs").is_dir():
+            extra_dirs, romfs_uploads = _collect_tree_uploads(
+                staged_game / "romfs",
+                f"{data_root}/game/romfs",
+            )
+            dirs.extend(extra_dirs)
+            plan.extend(romfs_uploads)
         elif game_dir is not None and Path(game_dir).is_dir():
             gd = Path(game_dir)
             exefs_sub = _find_latest_update_subdir(gd, "exefs")

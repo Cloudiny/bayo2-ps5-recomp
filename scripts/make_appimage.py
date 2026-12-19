@@ -118,7 +118,7 @@ def _file_sha256(path: Path, chunk_size: int = 65536) -> str:
     return h.hexdigest()
 
 
-def _copy_clean_tree(src: Path, dst: Path) -> None:
+def _copy_clean_tree(src: Path, dst: Path, *, extra_ignore: tuple[str, ...] = ()) -> None:
     shutil.copytree(
         src,
         dst,
@@ -134,6 +134,7 @@ def _copy_clean_tree(src: Path, dst: Path) -> None:
             ".nuget",
             "obj",
             "bin",
+            *extra_ignore,
         ),
     )
 
@@ -171,14 +172,7 @@ if [ -z "${{{ENV_PREFIX}_PS5_SDK_SRC:-}}" ] && [ -d "$SHARE_ROOT/third_party/ps5
     export {ENV_PREFIX}_PS5_SDK_SRC="$SHARE_ROOT/third_party/ps5-sdk"
 fi
 
-if [ "$#" -eq 0 ]; then
-    exec python3 -m builder.gui
-elif [ "$1" = "--gui" ]; then
-    shift
-    exec python3 -m builder.gui "$@"
-else
-    exec python3 -m builder.cli "$@"
-fi
+exec python3 -m builder.cli "$@"
 """,
         encoding="utf-8",
     )
@@ -231,7 +225,8 @@ def stage_appdir(
     share_root.mkdir(parents=True, exist_ok=True)
 
     for dir_name in ("builder", "scripts", "ps5"):
-        _copy_clean_tree(PROJECT_ROOT / dir_name, share_root / dir_name)
+        extra = ("gui.py",) if dir_name == "builder" else ()
+        _copy_clean_tree(PROJECT_ROOT / dir_name, share_root / dir_name, extra_ignore=extra)
 
     for tool_name in ("ufs2tool", "nxshader", "nup"):
         tool_src = PROJECT_ROOT / "tools" / tool_name

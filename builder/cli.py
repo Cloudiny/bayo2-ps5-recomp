@@ -438,6 +438,36 @@ def _has_exefs(game_dir: Path) -> bool:
     return False
 
 
+def _sync_tree_incremental(src: Path, dst: Path) -> int:
+    """Stage *src* into *dst* using hardlinks when on the same FS, skipping size-matching files."""
+    if not src.is_dir():
+        return 0
+    try:
+        if src.resolve() == dst.resolve():
+            return 0
+    except OSError:
+        pass
+    staged = 0
+    for root, _dirs, files in os.walk(src):
+        rel = Path(root).relative_to(src)
+        out_dir = dst / rel
+        out_dir.mkdir(parents=True, exist_ok=True)
+        for fname in files:
+            src_f = Path(root) / fname
+            dst_f = out_dir / fname
+            src_size = src_f.stat().st_size
+            if dst_f.is_file() and dst_f.stat().st_size == src_size:
+                continue
+            if dst_f.exists() or dst_f.is_symlink():
+                dst_f.unlink()
+            try:
+                os.link(src_f, dst_f)
+            except OSError:
+                shutil.copy2(src_f, dst_f)
+            staged += 1
+    return staged
+
+
 def run_build_pipeline(
     *,
     game_dir: Path,
@@ -457,6 +487,7 @@ def run_build_pipeline(
     artwork_options: ArtworkOptions | None = None,
     keys_path: Path | None = None,
     build_ffpkg_out: Path | None = None,
+    eboot_only: bool = False,
     log_cb=None,
 ) -> Path:
     """Build full PS5 FSELF, offline shader cache, INI config, 4K BC7 artwork, and PS prompts."""
@@ -514,7 +545,10 @@ def run_build_pipeline(
         romfs_dir = effective_game_dir
 
     work_root = title_dir / ".work"
-    if include_shaders and romfs_dir.is_dir():
+    effective_include_shaders = bool(include_shaders) and not eboot_only
+    effective_include_prompts = bool(include_prompts) and not eboot_only
+    effective_ffpkg_out = None if eboot_only else build_ffpkg_out
+    if effective_include_shaders and romfs_dir.is_dir():
         _log("Checking host shader prewarm backend (glslang / shaderc / glslangValidator)...")
         if str(PROJECT_ROOT / "scripts") not in sys.path:
             sys.path.insert(0, str(PROJECT_ROOT / "scripts"))
@@ -592,8 +626,11 @@ def run_build_pipeline(
             shutil.copy2(font_src, fdst)
 
     xlate_id_hex: str | None = None
-    if include_shaders and romfs_dir.is_dir():
-        _log(f"Preparing offline Bayonetta 2 SPIR-V shader cache in {resolved_shaders_dir}...")
+    if effective_include_shaders and romfs_dir.is_dir():
+        # Stage intermediate loose spv/*.spv files inside .work/ (Rule 12b) and publish
+        # only shader-cache.pack (and optional .id) into title_dir/shader-cache/.
+        shader_stage_dir = work_root / "shader-cache-stage"
+        _log(f"Preparing offline Bayonetta 2 SPIR-V shader cache in {shader_stage_dir}...")
         shader_cmd = [
             sys.executable,
             str(PROJECT_ROOT / "scripts" / "prepare_bayo2_shaders.py"),
@@ -602,16 +639,25 @@ def run_build_pipeline(
             "--exefs",
             str(exefs_dir),
             "--out",
-            str(resolved_shaders_dir),
+            str(shader_stage_dir),
             "--build-dir",
             str(work_root / "shader-prewarm"),
         ]
         _run_logged(shader_cmd, cwd=sub_cwd, env=env, log_cb=log_cb)
-        pack_src = resolved_shaders_dir / "shader-cache.pack"
-        pack_dst = title_dir / "shader-cache" / "shader-cache.pack"
-        if pack_src.is_file() and pack_src.resolve() != pack_dst.resolve():
-            pack_dst.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copy2(pack_src, pack_dst)
+        pack_src = shader_stage_dir / "shader-cache.pack"
+        for target_dir in (title_dir / "shader-cache", resolved_shaders_dir):
+            if pack_src.is_file():
+                pack_dst = target_dir / "shader-cache.pack"
+                if pack_src.resolve() != pack_dst.resolve():
+                    pack_dst.parent.mkdir(parents=True, exist_ok=True)
+                    if not pack_dst.is_file() or pack_dst.stat().st_size != pack_src.stat().st_size:
+                        shutil.copy2(pack_src, pack_dst)
+            id_src = shader_stage_dir / f"{XLATE_BIN_NAME}.id"
+            if id_src.is_file():
+                id_dst = target_dir / id_src.name
+                if id_src.resolve() != id_dst.resolve():
+                    id_dst.parent.mkdir(parents=True, exist_ok=True)
+                    shutil.copy2(id_src, id_dst)
 
     (title_dir / DATA_ROOT_MARKER_NAME).write_text(f"{remote_data_root}\n", encoding="utf-8", newline="\n")
 
@@ -652,20 +698,30 @@ def run_build_pipeline(
     generate_port_artwork(title_dir / "sce_sys", options=artwork_options)
     generate_ps5_home_dds(title_dir / "sce_sys", options=artwork_options)
 
-    if include_prompts and DEFAULT_PS_PROMPTS_MOD is not None:
+    if effective_include_prompts and DEFAULT_PS_PROMPTS_MOD is not None:
         ensure_default_ps_prompts_mod(
             title_dir / "mods",
             spec=DEFAULT_PS_PROMPTS_MOD,
             progress_cb=lambda _pct, msg: _log(msg),
         )
 
+    # Rule 12b: Full Loose-Files builds (pack_ffpkg=False, eboot_only=False) must stage a
+    # complete self-contained PS5 payload including game/exefs and game/romfs.
+    if not eboot_only and effective_ffpkg_out is None:
+        staged_exefs_n = _sync_tree_incremental(exefs_dir, title_dir / "game" / "exefs")
+        staged_romfs_n = _sync_tree_incremental(romfs_dir, title_dir / "game" / "romfs")
+        _log(
+            f"[stage] Complete loose-files game payload ready in {title_dir / 'game'} "
+            f"(exefs +{staged_exefs_n}, romfs +{staged_romfs_n})"
+        )
+
     eboot_path = title_dir / "eboot.bin"
-    if build_ffpkg_out is not None:
+    if effective_ffpkg_out is not None:
         build_ffpkg(
             title_dir,
             game_dir=effective_game_dir,
-            shader_cache_dir=resolved_shaders_dir if include_shaders else None,
-            out_ffpkg=build_ffpkg_out,
+            shader_cache_dir=(title_dir / "shader-cache") if effective_include_shaders else None,
+            out_ffpkg=effective_ffpkg_out,
             progress_cb=log_cb,
         )
     return eboot_path
@@ -705,6 +761,11 @@ def build_arg_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument("--storage", choices=SUPPORTED_STORAGE_ROOTS, default="/data")
     parser.add_argument("--jobs", type=int, default=None, help="Parallel compile jobs for --build.")
+    parser.add_argument(
+        "--eboot-only",
+        action="store_true",
+        help="Fast Update: compile and sign eboot.bin (+ INI & artwork) only, skipping RomFS/shaders/.ffpkg.",
+    )
     parser.add_argument("--cover-image", type=Path, default=None, help="Optional user-supplied cover image.")
     parser.add_argument("--logo-image", type=Path, default=None, help="Optional user-supplied transparent logo image.")
     parser.add_argument("--generate-artwork", action="store_true", help="Generate/update sce_sys artwork without rebuilding eboot.")
@@ -788,6 +849,7 @@ def main(argv: list[str] | None = None) -> int:
             jobs=args.jobs,
             artwork_options=artwork_opts,
             keys_path=args.keys,
+            eboot_only=args.eboot_only,
             log_cb=print,
         )
         print(f"{t['build_done']} {eboot}")

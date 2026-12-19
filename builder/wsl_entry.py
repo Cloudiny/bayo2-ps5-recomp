@@ -114,8 +114,9 @@ def _run_artwork(options: dict[str, Any]) -> str:
         for name in names:
             if not (staging / name).is_file() or not (staging / name).stat().st_size:
                 raise RuntimeError(f"Missing generated artwork: {name}")
-        for name in names:
-            (staging / name).replace(sce_sys / name)
+        for name in (*names, "icon0.dds"):
+            if (staging / name).is_file() and (staging / name).stat().st_size:
+                (staging / name).replace(sce_sys / name)
         for stale in ("pic0.png", "pic1.png"):
             (sce_sys / stale).unlink(missing_ok=True)
     return convert("-w", sce_sys)
@@ -182,8 +183,9 @@ def dispatch(action: str, options: dict[str, Any]) -> Any:
     prompts_dir: Path | None = options.get("prompts_dir")
     prompts_layout = str(options.get("prompts_layout", "western"))
     storage_root = str(options.get("storage_root", "/mnt/ext1"))
-    include_shaders = bool(options.get("include_shaders", True))
-    include_prompts = bool(options.get("include_prompts", False))
+    eboot_only = bool(options.get("eboot_only", False))
+    include_shaders = False if eboot_only else bool(options.get("include_shaders", True))
+    include_prompts = False if eboot_only else bool(options.get("include_prompts", False))
     out_ffpkg = options.get("out_ffpkg") or options.get("ffpkg_out")
 
     def _log_build(line: str) -> None:
@@ -197,7 +199,7 @@ def dispatch(action: str, options: dict[str, Any]) -> Any:
         _emit_progress(5, "[1/7] Resolving game dump...")
         resolved_game = game_source.resolve_game_source(
             raw_game,
-            work_dir=title_dir.parent / "extracted-dumps",
+            work_dir=title_dir / ".work" / "extracted-dumps",
             upstream_root=cli.resolve_upstream_root(),
             keys_path=options.get("keys_path"),
             log_cb=_log_build,
@@ -219,7 +221,7 @@ def dispatch(action: str, options: dict[str, Any]) -> Any:
         return convert("-w", pkg_path)
 
     _emit_progress(15, f"[2/7] Running {APP_NAME} PS5 build pipeline...")
-    ffpkg_target = out_ffpkg if options.get("pack_ffpkg") else None
+    ffpkg_target = None if eboot_only else (out_ffpkg if options.get("pack_ffpkg") else None)
     eboot = cli.run_build_pipeline(
         game_dir=resolved_game,
         title_dir=title_dir,
@@ -238,6 +240,7 @@ def dispatch(action: str, options: dict[str, Any]) -> Any:
         artwork_options=_artwork_options_from_dict(options),
         keys_path=options.get("keys_path"),
         build_ffpkg_out=ffpkg_target,
+        eboot_only=eboot_only,
         log_cb=_log_build,
     )
 
