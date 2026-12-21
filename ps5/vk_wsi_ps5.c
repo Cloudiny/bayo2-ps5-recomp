@@ -26,6 +26,7 @@ extern PFN_vkVoidFunction vk_icdGetInstanceProcAddr(VkInstance instance, const c
 extern void port_ps5_klog(const char *msg) __attribute__((weak));
 extern int32_t sceSystemServiceHideSplashScreen(void) __attribute__((weak));
 extern const char *port_ps5_data_root(void) __attribute__((weak));
+extern void wsi_videoout_set_flip_rate(int rate) __attribute__((weak));
 
 enum {
     BAYO2_PS5_DEFAULT_W = 2560u,
@@ -459,6 +460,11 @@ int bayo2_ps5_wsi_create_surface(
     ci.globalAlpha = 1.0f;
     ci.alphaMode = VK_DISPLAY_PLANE_ALPHA_OPAQUE_BIT_KHR;
     ci.imageExtent = best->parameters.visibleRegion;
+
+    /* On 120 Hz HDMI TVs running at 60 Hz target, pace flips to every other vblank. */
+    if (wsi_videoout_set_flip_rate != NULL && !want_120 && best->parameters.refreshRate >= 100000u) {
+        wsi_videoout_set_flip_rate(1);
+    }
 
     VkSurfaceKHR surf = VK_NULL_HANDLE;
     vr = pfn_create_surface(instance, &ci, NULL, &surf);

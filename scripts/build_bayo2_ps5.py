@@ -136,6 +136,21 @@ PS5_REQUIRED_C_SOURCES: tuple[str, ...] = (
     "ps5/sdl_wsi_shim_ps5.c",
     "ps5/port_vk_dispatch.c",
     "ps5/vk_glslang_ps5.c",
+    "ps5/port_fast_mem_ps5.c",
+    "ps5/port_clock_wrap_ps5.c",
+    "ps5/port_heap_guard_ps5.c",
+)
+
+PS5_LOWLEVEL_WRAP_FLAGS: tuple[str, ...] = (
+    "--wrap=clock_gettime",
+    "--wrap=linear_context_with_opts",
+    "--wrap=ps5_heap_malloc",
+    "--wrap=ps5_heap_calloc",
+    "--wrap=ps5_heap_memalign",
+    "--wrap=ps5_heap_realloc",
+    "--wrap=ps5_heap_free",
+    "--wrap=ps5_heap_usable_size",
+    "--wrap=ps5_heap_owns",
 )
 
 PS5_OPTIONAL_HUD_CPP_SOURCES: tuple[str, ...] = (
@@ -383,6 +398,8 @@ def build_ps5_cc_args(
             args.append("-Daudit_startup=bayo2_ps5_audit_startup_unused")
     elif resolved_kind == "ps5_c":
         args.extend(["-Wall", "-Werror=implicit-function-declaration"])
+        if src_path is not None and Path(src_path).name == "port_fast_mem_ps5.c":
+            args.extend(["-fno-builtin-memcmp", "-fno-builtin-bcmp"])
     else:  # hud_cpp
         args.extend(["-Wall", "-fdeclspec"])
 
@@ -805,6 +822,7 @@ def link_and_sign_fself(
             str(kit / "link" / "native"),
         ]
         + [place(a) for a in lk["flags"]]
+        + list(PS5_LOWLEVEL_WRAP_FLAGS)
         + [
             "--version-script",
             str(app_syms_map),
@@ -948,7 +966,10 @@ def emit_title_metadata_and_configs(
     param["conceptId"] = "99205"
     param["contentId"] = f"UP9000-{TITLE_ID}_00-PS5BAYO20000001"
     param["attribute3"] = 0x140040
-    param.setdefault("kernel", {})["flexibleMemorySize"] = FLEXIBLE_MEMORY_BYTES
+    kernel_cfg = param.setdefault("kernel", {})
+    kernel_cfg["flexibleMemorySize"] = FLEXIBLE_MEMORY_BYTES
+    kernel_cfg["cpuPageTableSize"] = 134217728
+    kernel_cfg["gpuPageTableSize"] = 67108864
     param["localizedParameters"] = {
         "defaultLanguage": "en-US",
         "en-US": {"titleName": APP_TITLE},
