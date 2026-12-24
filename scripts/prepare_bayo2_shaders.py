@@ -527,6 +527,39 @@ def collect_spv_entries(spv_dir: Path) -> list[tuple[int, int, bytes]]:
     return entries
 
 
+def _mem_available_mib(meminfo_path: Path = Path("/proc/meminfo")) -> int | None:
+    try:
+        for line in meminfo_path.read_text(encoding="ascii", errors="ignore").splitlines():
+            if line.startswith("MemAvailable:"):
+                parts = line.split()
+                if len(parts) >= 2:
+                    return int(parts[1]) // 1024
+    except (OSError, ValueError):
+        return None
+    return None
+
+
+def resolve_shader_jobs(
+    requested: int = 8,
+    *,
+    env: dict[str, str] | None = None,
+    meminfo_path: Path = Path("/proc/meminfo"),
+) -> int:
+    """Cap prewarm worker count by PS5_SHADER_WORKERS and live MemAvailable (~1.8 GiB/worker)."""
+    env_map = env if env is not None else os.environ
+    jobs = max(1, requested)
+    avail_mib = _mem_available_mib(meminfo_path)
+    if avail_mib is not None:
+        jobs = min(jobs, max(1, avail_mib // 1843))
+    raw_env = (env_map.get("PS5_SHADER_WORKERS") or "").strip()
+    if raw_env:
+        try:
+            jobs = min(jobs, max(1, int(raw_env)))
+        except ValueError:
+            pass
+    return max(1, jobs)
+
+
 def prepare_bayo2_shaders(
     *,
     romfs_dir: Path,
@@ -543,13 +576,17 @@ def prepare_bayo2_shaders(
     variants = load_variants_tsv(variants_tsv)
     resolved_build_dir = build_dir if build_dir is not None else (out_dir / ".prewarm-build")
     prewarm_bin = compile_prewarm_tool(resolved_build_dir)
+    effective_jobs = resolve_shader_jobs(jobs)
 
     with tempfile.TemporaryDirectory(prefix="bayo2_bnsh_") as tmp_stage:
         stage_dir = Path(tmp_stage)
         extracted = scan_cpk_and_exefs(romfs_dir, exefs_dir, stage_dir)
         if extracted:
-            cmd = [str(prewarm_bin), "--jobs", str(max(1, jobs)), str(stage_dir), "--out", str(spv_dir)]
+            cmd = [str(prewarm_bin), "--jobs", str(effective_jobs), str(stage_dir), "--out", str(spv_dir)]
             res = subprocess.run(cmd, capture_output=True, text=True, check=False)
+            if res.returncode == -9 and effective_jobs > 1:
+                retry_cmd = [str(prewarm_bin), "--jobs", "1", str(stage_dir), "--out", str(spv_dir)]
+                res = subprocess.run(retry_cmd, capture_output=True, text=True, check=False)
             if res.returncode != 0 and not any(spv_dir.glob("*.spv")):
                 raise RuntimeError(f"bayo2_shader_prewarm failed:\n{res.stderr}\n{res.stdout}")
 

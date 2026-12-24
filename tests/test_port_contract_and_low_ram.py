@@ -281,3 +281,52 @@ def test_rule12c_compile_ps5_objects_uses_lpt_order_and_deterministic_return(
     assert gen_order == ["b_huge.c", "c_medium.c", "a_small.c"]
     # Returned object list stays deterministic (alphabetical gen order + static shim)
     assert [o.name for o in objs[:3]] == ["a_small.o", "b_huge.o", "c_medium.o"]
+
+
+def test_shader_workers_capped_by_memavailable_and_env_and_retry_on_sigkill(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import prepare_bayo2_shaders
+    import prepare_ps5_shaders
+
+    meminfo = tmp_path / "meminfo"
+    # ~6.9 GiB available -> 7065 MiB // 1843 = 3 workers
+    meminfo.write_text("MemAvailable:    7234560 kB\n", encoding="ascii")
+    t_cnt, p_cnt = prepare_ps5_shaders._resolve_shader_worker_counts(12, env={}, meminfo_path=meminfo)
+    assert p_cnt == 3
+    assert t_cnt == 6
+
+    # PS5_SHADER_WORKERS=2 caps both threads and workers
+    t_cnt2, p_cnt2 = prepare_ps5_shaders._resolve_shader_worker_counts(
+        12, env={"PS5_SHADER_WORKERS": "2"}, meminfo_path=meminfo
+    )
+    assert (t_cnt2, p_cnt2) == (2, 2)
+
+    assert prepare_bayo2_shaders.resolve_shader_jobs(8, env={}, meminfo_path=meminfo) == 3
+    assert (
+        prepare_bayo2_shaders.resolve_shader_jobs(8, env={"PS5_SHADER_WORKERS": "2"}, meminfo_path=meminfo)
+        == 2
+    )
+
+    # SIGKILL (-9) on multi-worker run triggers automatic single-worker retry
+    calls: list[list[str]] = []
+
+    def fake_run(cmd, **_kw):
+        calls.append(list(cmd))
+        if len(calls) == 1:
+            return SimpleNamespace(returncode=-9, stdout="", stderr="Killed")
+        return SimpleNamespace(returncode=0, stdout="OK", stderr="")
+
+    monkeypatch.setattr(prepare_bayo2_shaders, "compile_prewarm_tool", lambda _d: tmp_path / "prewarm")
+    monkeypatch.setattr(prepare_bayo2_shaders, "scan_cpk_and_exefs", lambda _r, _e, _s: [tmp_path / "a.bnsh"])
+    monkeypatch.setattr(prepare_bayo2_shaders, "resolve_shader_jobs", lambda _j: 3)
+    monkeypatch.setattr(prepare_bayo2_shaders.subprocess, "run", fake_run)
+
+    prepare_bayo2_shaders.prepare_bayo2_shaders(
+        romfs_dir=tmp_path,
+        out_dir=tmp_path / "out",
+        jobs=3,
+    )
+    assert len(calls) == 2
+    assert "--jobs" in calls[0] and calls[0][calls[0].index("--jobs") + 1] == "3"
+    assert "--jobs" in calls[1] and calls[1][calls[1].index("--jobs") + 1] == "1"

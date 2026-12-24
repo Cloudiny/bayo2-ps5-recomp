@@ -436,6 +436,47 @@ def _ensure_ps5_shader_prep(xlate_dir: Path, log_cb: Callable[[str], None]) -> P
     return prep_bin
 
 
+def _mem_available_mib(meminfo_path: Path = Path("/proc/meminfo")) -> int | None:
+    try:
+        for line in meminfo_path.read_text(encoding="ascii", errors="ignore").splitlines():
+            if line.startswith("MemAvailable:"):
+                parts = line.split()
+                if len(parts) >= 2:
+                    return int(parts[1]) // 1024
+    except (OSError, ValueError):
+        return None
+    return None
+
+
+def _resolve_shader_worker_counts(
+    cpu: int,
+    *,
+    env: dict[str, str] | None = None,
+    meminfo_path: Path = Path("/proc/meminfo"),
+) -> tuple[int, int]:
+    """Return memory-safe (t_count, p_count) bounded by PS5_SHADER_WORKERS and MemAvailable."""
+    env_map = env if env is not None else os.environ
+    t_count = min(16, max(4, cpu))
+    p_count = min(8, max(2, cpu // 2))
+
+    avail_mib = _mem_available_mib(meminfo_path)
+    if avail_mib is not None:
+        mem_cap = max(1, avail_mib // 1843)  # ~1.8 GiB per worker
+        p_count = min(p_count, mem_cap)
+        t_count = min(t_count, max(1, mem_cap * 2))
+
+    raw_env = (env_map.get("PS5_SHADER_WORKERS") or "").strip()
+    if raw_env:
+        try:
+            env_cap = max(1, int(raw_env))
+            p_count = min(p_count, env_cap)
+            t_count = min(t_count, env_cap)
+        except ValueError:
+            pass
+
+    return max(1, t_count), max(1, p_count)
+
+
 def prepare_offline_ps5_shader_cache(
     *,
     romfs_dir: Path,
@@ -510,8 +551,7 @@ def prepare_offline_ps5_shader_cache(
     prep_bin = _ensure_ps5_shader_prep(resolved_xlate_dir, _log)
     if prep_bin is not None and prep_bin.is_file() and os.access(prep_bin, os.X_OK):
         cpu = os.cpu_count() or 8
-        t_count = min(16, max(4, cpu))
-        p_count = min(8, max(2, cpu // 2))
+        t_count, p_count = _resolve_shader_worker_counts(cpu)
         prep_env = os.environ.copy()
         prep_env.update(ps5_host_caps_env(resolved_caps))
         prep_env[f"{SHADER_ENV_PREFIX}_XLATE"] = str(xlate_exe)
@@ -519,7 +559,7 @@ def prepare_offline_ps5_shader_cache(
         prep_env[f"{SHADER_ENV_PREFIX}_SHADER_CACHE"] = str(target_dir)
         variants_tsv = PROJECT_ROOT / "docs" / f"{PORT_SLUG}_shader_variants.tsv"
         variants_bin = seed_work / "variants.bin"
-        prep_cmd = [str(prep_bin), str(seed_work), str(t_count), str(p_count)]
+        extra_args: list[str] = []
         if variants_tsv.is_file():
             _tex_map = {"1d": 1, "1darray": 2, "buffer": 3, "2d": 4, "2darray": 5, "2dms": 6, "2dmsarray": 7, "3d": 8, "cube": 9, "cubearray": 10}
             _typ_map = {"float": 0, "sint": 1, "uint": 2}
@@ -546,9 +586,16 @@ def prepare_offline_ps5_shader_cache(
                 v_cnt += 1
             if v_cnt:
                 variants_bin.write_bytes(struct.pack("<I", v_cnt) + bytes(v_recs))
-                prep_cmd.append(str(variants_bin))
+                extra_args.append(str(variants_bin))
+        prep_cmd = [str(prep_bin), str(seed_work), str(t_count), str(p_count), *extra_args]
         _log(f"[shaders] Translating seed pack ({t_count} threads, {p_count} workers)...")
-        subprocess.run(prep_cmd, env=prep_env, check=True)
+        res = subprocess.run(prep_cmd, env=prep_env, check=False)
+        if res.returncode == -9 and p_count > 1:
+            _log("[shaders] ps5_shader_prep killed by SIGKILL (OOM); retrying once with 1 thread / 1 worker...")
+            retry_cmd = [str(prep_bin), str(seed_work), "1", "1", *extra_args]
+            subprocess.run(retry_cmd, env=prep_env, check=True)
+        elif res.returncode != 0:
+            raise subprocess.CalledProcessError(res.returncode, prep_cmd)
     else:
         _log("[shaders] note: ps5_shader_prep helper binary not pre-built; seeding shader-cache directory.")
 
