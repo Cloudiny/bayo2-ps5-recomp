@@ -25,6 +25,7 @@ def test_port_config_headless_contract_flags() -> None:
     assert cfg["has_gui"] is False
     assert cfg["headless"] is True
     assert cfg["default_res"] == "2560x1440"
+    assert cfg["default_upscaler"] == "native"
     assert cfg["default_fps_cap"] == 60
     assert cfg["default_framegen"] == "off"
     assert cfg["default_fps_hud"] is True

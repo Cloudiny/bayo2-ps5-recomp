@@ -1,5 +1,5 @@
 {
-  "version": "0.1.5",
+  "version": "0.1.6",
   "slug": "bayo2",
   "title": "Bayonetta 2",
   "display_title": "Bayonetta 2 (PS5)",
@@ -12,6 +12,7 @@
   "has_gui": false,
   "headless": true,
   "default_res": "2560x1440",
+  "default_upscaler": "native",
   "default_fps_cap": 60,
   "default_framegen": "off",
   "default_fps_hud": true,
