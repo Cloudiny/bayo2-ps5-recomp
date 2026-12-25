@@ -591,8 +591,16 @@ def prepare_bayo2_shaders(
                 raise RuntimeError(f"bayo2_shader_prewarm failed:\n{res.stderr}\n{res.stdout}")
 
     entries = collect_spv_entries(spv_dir)
+    if extracted and not entries:
+        raise RuntimeError(
+            f"Offline shader prewarm produced 0 valid SPIR-V binaries from {len(extracted)} extracted BNSH containers."
+        )
     pack_path = out_dir / PACK_FILENAME
     count, total_bytes = pack_b2spack1(entries, pack_path) if entries else (0, 0)
+    if extracted and count == 0:
+        raise RuntimeError(
+            f"shader-cache.pack is empty (0 packed shaders) despite {len(extracted)} extracted BNSH containers."
+        )
     return {
         "extracted_containers": len(extracted),
         "variants_loaded": sum(len(v) for v in variants.values()),

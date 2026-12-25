@@ -367,18 +367,20 @@ def _augment_seed_nvn2_with_exefs(
 
 
 def _ensure_ps5_shader_prep(xlate_dir: Path, log_cb: Callable[[str], None]) -> Path | None:
-    """Build host ps5_shader_prep helper on demand from scripts/ps5_shader_prep.c + vendored runtime."""
-    prep_bin = xlate_dir / "ps5_shader_prep"
+    """Resolve bundled ps5_shader_prep or build on demand with clang/clang++ or gcc/g++."""
     src_c = PROJECT_ROOT / "scripts" / "ps5_shader_prep.c"
-    if prep_bin.is_file() and os.access(prep_bin, os.X_OK):
-        if not src_c.is_file() or prep_bin.stat().st_mtime >= src_c.stat().st_mtime:
-            return prep_bin
+    for cand_dir in (xlate_dir, DEFAULT_XLATE_DIR):
+        cand_bin = cand_dir / "ps5_shader_prep"
+        if cand_bin.is_file() and os.access(cand_bin, os.X_OK):
+            if not src_c.is_file() or cand_bin.stat().st_mtime >= src_c.stat().st_mtime:
+                return cand_bin
+    prep_bin = xlate_dir / "ps5_shader_prep"
     if not src_c.is_file():
         return None
-    clang = shutil.which("clang")
-    clangxx = shutil.which("clang++")
+    clang = shutil.which("clang") or shutil.which("gcc")
+    clangxx = shutil.which("clang++") or shutil.which("g++")
     if not clang or not clangxx:
-        log_cb("[shaders] note: host clang/clang++ not found; cannot auto-build ps5_shader_prep.")
+        log_cb("[shaders] error: neither clang/clang++ nor gcc/g++ found; cannot auto-build ps5_shader_prep.")
         return None
     rt_dir = UPSTREAM_ROOT / "runtime"
     if not (rt_dir / "gfx_shader.c").is_file() or not (rt_dir / "nvn2_lower.cpp").is_file():
@@ -548,6 +550,7 @@ def prepare_offline_ps5_shader_cache(
         shader_census.scan_romfs_to_seed(resolved_romfs, seed_work)
         _augment_seed_nvn2_with_exefs(seed_bin=seed_bin, romfs_dir=resolved_romfs, exefs_dir=exefs_dir, log_cb=_log)
 
+    has_seed_stages = seed_bin.is_file() and seed_bin.stat().st_size > 16
     prep_bin = _ensure_ps5_shader_prep(resolved_xlate_dir, _log)
     if prep_bin is not None and prep_bin.is_file() and os.access(prep_bin, os.X_OK):
         cpu = os.cpu_count() or 8
@@ -597,15 +600,26 @@ def prepare_offline_ps5_shader_cache(
         elif res.returncode != 0:
             raise subprocess.CalledProcessError(res.returncode, prep_cmd)
     else:
-        _log("[shaders] note: ps5_shader_prep helper binary not pre-built; seeding shader-cache directory.")
+        if has_seed_stages:
+            raise RuntimeError(
+                "ps5_shader_prep helper binary is unavailable and could not be built; "
+                "refusing to emit an empty shader-cache.pack."
+            )
+        _log("[shaders] note: ps5_shader_prep helper binary not pre-built; no shader stages in seed.")
 
-    return pack_ps5_shader_cache(
+    result = pack_ps5_shader_cache(
         cache_dir=target_dir,
         out_dir=target_dir,
         keep=False,
         caps=resolved_caps,
         base_xlate_id=base_id,
     )
+    packed_count = int(result.get("packed_count", result.get("count", 0))) if isinstance(result, dict) else 0
+    if has_seed_stages and packed_count == 0:
+        raise RuntimeError(
+            f"shader-cache.pack is empty (packed_count=0) despite non-empty seed-nvn2.bin ({seed_bin.stat().st_size} B)."
+        )
+    return result
 
 
 def main(argv: list[str] | None = None) -> int:

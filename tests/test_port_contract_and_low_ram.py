@@ -315,18 +315,48 @@ def test_shader_workers_capped_by_memavailable_and_env_and_retry_on_sigkill(
         calls.append(list(cmd))
         if len(calls) == 1:
             return SimpleNamespace(returncode=-9, stdout="", stderr="Killed")
+        out_spv_dir = Path(cmd[cmd.index("--out") + 1])
+        out_spv_dir.mkdir(parents=True, exist_ok=True)
+        # Minimal valid SPIR-V header: magic, version 1.0, generator 0, bound 1, schema 0
+        (out_spv_dir / "0123456789abcdef_0.spv").write_bytes(
+            b"".join(w.to_bytes(4, "little") for w in (0x07230203, 0x00010000, 0, 1, 0))
+        )
         return SimpleNamespace(returncode=0, stdout="OK", stderr="")
 
     monkeypatch.setattr(prepare_bayo2_shaders, "compile_prewarm_tool", lambda _d: tmp_path / "prewarm")
     monkeypatch.setattr(prepare_bayo2_shaders, "scan_cpk_and_exefs", lambda _r, _e, _s: [tmp_path / "a.bnsh"])
     monkeypatch.setattr(prepare_bayo2_shaders, "resolve_shader_jobs", lambda _j: 3)
+    monkeypatch.setattr(prepare_bayo2_shaders, "validate_spirv_bytes", lambda _b: True)
     monkeypatch.setattr(prepare_bayo2_shaders.subprocess, "run", fake_run)
 
-    prepare_bayo2_shaders.prepare_bayo2_shaders(
+    report = prepare_bayo2_shaders.prepare_bayo2_shaders(
         romfs_dir=tmp_path,
         out_dir=tmp_path / "out",
         jobs=3,
     )
+    assert report["packed_shaders"] == 1
     assert len(calls) == 2
     assert "--jobs" in calls[0] and calls[0][calls[0].index("--jobs") + 1] == "3"
     assert "--jobs" in calls[1] and calls[1][calls[1].index("--jobs") + 1] == "1"
+
+
+def test_prepare_bayo2_shaders_fails_fast_on_empty_pack(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import prepare_bayo2_shaders
+
+    monkeypatch.setattr(prepare_bayo2_shaders, "compile_prewarm_tool", lambda _d: tmp_path / "prewarm")
+    monkeypatch.setattr(prepare_bayo2_shaders, "scan_cpk_and_exefs", lambda _r, _e, _s: [tmp_path / "a.bnsh"])
+    monkeypatch.setattr(prepare_bayo2_shaders, "resolve_shader_jobs", lambda _j: 1)
+    monkeypatch.setattr(
+        prepare_bayo2_shaders.subprocess,
+        "run",
+        lambda *_a, **_kw: SimpleNamespace(returncode=0, stdout="", stderr=""),
+    )
+
+    with pytest.raises(RuntimeError, match="0 valid SPIR-V"):
+        prepare_bayo2_shaders.prepare_bayo2_shaders(
+            romfs_dir=tmp_path,
+            out_dir=tmp_path / "out_empty",
+            jobs=1,
+        )

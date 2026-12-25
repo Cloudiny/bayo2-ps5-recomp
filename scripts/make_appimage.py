@@ -295,16 +295,17 @@ def stage_appdir(
         xlate_bin = PROJECT_ROOT / "build" / "xlate" / XLATE_BIN_NAME
         xlate_id = PROJECT_ROOT / "build" / "xlate" / f"{XLATE_BIN_NAME}.id"
         prep_bin = PROJECT_ROOT / "build" / "xlate" / "ps5_shader_prep"
+        xlate_dst = share_root / "build" / "xlate"
         if xlate_bin.is_file():
-            xlate_dst = share_root / "build" / "xlate"
             xlate_dst.mkdir(parents=True, exist_ok=True)
             shutil.copy2(xlate_bin, xlate_dst / XLATE_BIN_NAME)
             (xlate_dst / XLATE_BIN_NAME).chmod(0o755)
             if xlate_id.is_file():
                 shutil.copy2(xlate_id, xlate_dst / f"{XLATE_BIN_NAME}.id")
-            if prep_bin.is_file():
-                shutil.copy2(prep_bin, xlate_dst / "ps5_shader_prep")
-                (xlate_dst / "ps5_shader_prep").chmod(0o755)
+        if prep_bin.is_file():
+            xlate_dst.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(prep_bin, xlate_dst / "ps5_shader_prep")
+            (xlate_dst / "ps5_shader_prep").chmod(0o755)
 
     if bundle_sdk:
         sdk_src = PROJECT_ROOT / "third_party" / "ps5-sdk"
